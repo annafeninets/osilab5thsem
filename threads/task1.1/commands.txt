@@ -1,0 +1,22 @@
+# (a)
+gcc -Wall -O0 -g -pthread a_thread.c -o a_thread
+for i in $(seq 1 5); do ./a_thread; done
+
+# (b)
+gcc -Wall -O0 -g -pthread b_thread.c -o b_thread
+./b_thread
+
+# (c) + (d)
+gcc -Wall -O0 -g -pthread c_thread.c -o c_thread
+./c_thread
+
+# (e)
+gcc -Wall -O0 -g -pthread e_thread.c -o e_thread
+./e_thread &
+PID=$!
+sleep 2
+cat /proc/$PID/maps
+wait $PID
+
+# (f)
+strace -f -e trace=clone,clone3 ./b_thread

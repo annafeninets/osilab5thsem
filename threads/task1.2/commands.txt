@@ -1,0 +1,28 @@
+# (a)
+gcc -Wall -O0 -g -pthread a.c -o a
+./a
+
+# (b)
+gcc -Wall -O0 -g -pthread b.c -o b
+./b
+
+# (c)
+gcc -Wall -O0 -g -pthread c.c -o c
+./c
+
+# (d)
+gcc -Wall -O0 -g -pthread d.c -o d
+timeout 8 ./d
+echo "код выхода: $?"
+
+# (e)
+//pthread_detach(pthread_self());-раскомментить
+gcc -Wall -O0 -g -pthread e.c -o e
+timeout 8 ./e
+echo "код выхода: $?"
+
+# (f)
+err=pthread_create(&tid,NULL,mythread,NULL);-раскомментить
+gcc -Wall -O0 -g -pthread f.c -o f
+timeout 8 ./f
+echo "код выхода: $?"

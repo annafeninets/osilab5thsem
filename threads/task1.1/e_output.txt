@@ -1,0 +1,43 @@
+ ./b_maps_demo &
+PID=$!
+sleep 2
+cat /proc/$PID/maps
+[1] 59
+main [59 29 59]: Hello from main!
+5c02a11ac000-5c02a11ad000 r--p 00000000 08:30 132958                     /home/anya/osilab1/os/threads/task1.1/b_maps_demo
+5c02a11ad000-5c02a11ae000 r-xp 00001000 08:30 132958                     /home/anya/osilab1/os/threads/task1.1/b_maps_demo
+5c02a11ae000-5c02a11af000 r--p 00002000 08:30 132958                     /home/anya/osilab1/os/threads/task1.1/b_maps_demo
+5c02a11af000-5c02a11b0000 r--p 00002000 08:30 132958                     /home/anya/osilab1/os/threads/task1.1/b_maps_demo
+5c02a11b0000-5c02a11b1000 rw-p 00003000 08:30 132958                     /home/anya/osilab1/os/threads/task1.1/b_maps_demo
+5c02c5282000-5c02c52a3000 rw-p 00000000 00:00 0                          [heap]
+764b46dfb000-764b46dfc000 ---p 00000000 00:00 0
+764b46dfc000-764b475fc000 rw-p 00000000 00:00 0
+764b475fc000-764b475fd000 ---p 00000000 00:00 0
+764b475fd000-764b47dfd000 rw-p 00000000 00:00 0
+764b47dfd000-764b47dfe000 ---p 00000000 00:00 0
+764b47dfe000-764b485fe000 rw-p 00000000 00:00 0
+764b485fe000-764b485ff000 ---p 00000000 00:00 0
+764b485ff000-764b48dff000 rw-p 00000000 00:00 0
+764b48dff000-764b48e00000 ---p 00000000 00:00 0
+764b48e00000-764b49600000 rw-p 00000000 00:00 0
+764b49600000-764b49628000 r--p 00000000 08:30 12801                      /usr/lib/x86_64-linux-gnu/libc.so.6
+764b49628000-764b497b0000 r-xp 00028000 08:30 12801                      /usr/lib/x86_64-linux-gnu/libc.so.6
+764b497b0000-764b497ff000 r--p 001b0000 08:30 12801                      /usr/lib/x86_64-linux-gnu/libc.so.6
+764b497ff000-764b49803000 r--p 001fe000 08:30 12801                      /usr/lib/x86_64-linux-gnu/libc.so.6
+764b49803000-764b49805000 rw-p 00202000 08:30 12801                      /usr/lib/x86_64-linux-gnu/libc.so.6
+764b49805000-764b49812000 rw-p 00000000 00:00 0
+764b49908000-764b4990b000 rw-p 00000000 00:00 0
+764b49915000-764b49917000 rw-p 00000000 00:00 0
+764b49917000-764b49918000 r--p 00000000 08:30 12598                      /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+764b49918000-764b49943000 r-xp 00001000 08:30 12598                      /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+764b49943000-764b4994d000 r--p 0002c000 08:30 12598                      /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+764b4994d000-764b4994f000 r--p 00036000 08:30 12598                      /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+764b4994f000-764b49951000 rw-p 00038000 08:30 12598                      /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+7ffdcd04e000-7ffdcd070000 rw-p 00000000 00:00 0                          [stack]
+7ffdcd169000-7ffdcd16d000 r--p 00000000 00:00 0                          [vvar]
+7ffdcd16d000-7ffdcd16f000 r-xp 00000000 00:00 0                          [vdso]
+anya@myprecious:~/osilab1/os/threads/task1.1$ mythread [59 29 61]: Hello from mythread!
+mythread [59 29 62]: Hello from mythread!
+mythread [59 29 63]: Hello from mythread!
+mythread [59 29 64]: Hello from mythread!
+mythread [59 29 65]: Hello from mythread!

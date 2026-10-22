@@ -1,0 +1,22 @@
+# Сборка
+gcc -Wall -pthread -O0 -g a.c -o a_thread
+gcc -Wall -pthread -O0 -g b.c -o b_thread
+
+# Запуск
+./a_thread
+./b_thread
+
+# Посмотреть потоки
+ps -eLf | grep a_thread
+ls /proc/$(pgrep a_thread)/task/
+
+# Маски и pending сигналов
+grep -E 'SigBlk|SigPnd|SigIgn' /proc/<tid>/status
+
+# strace
+strace -f -e trace=rt_sigaction,rt_sigprocmask,rt_sigtimedwait,rt_sigreturn,tgkill,kill ./a_thread
+
+# gdb (если нужно)
+gdb -p $(pgrep a_thread)
+(gdb) info threads
+(gdb) thread apply all bt
