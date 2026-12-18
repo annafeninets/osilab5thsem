@@ -1,2 +1,2 @@
 # os
-Materials for cource OS (NSU FIT)
+OS 5th sem labs (NSU FIT)
