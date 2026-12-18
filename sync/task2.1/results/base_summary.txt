@@ -1,0 +1,7 @@
+tag: base
+title: Базовый (как в отчёте)
+max_count=5 N_ITER=1000 reader_cpu=0 writer_cpu=1 sched_yield=on
+rc=0
+errors=0
+--- final stats ---
+queue stats: current size 0; attempts: (1000 694453373 -694452373); counts (1000 1000 0)

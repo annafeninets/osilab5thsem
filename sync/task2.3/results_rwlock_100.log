@@ -1,0 +1,57 @@
+Increases=324, Decreases=200, Equals=82, Swaps=[23, 10, 3]
+Increases=15307, Decreases=17026, Equals=15276, Swaps=[6403, 6379, 6430]
+Increases=26203, Decreases=28303, Equals=26184, Swaps=[13781, 13636, 13888]
+Increases=38892, Decreases=40217, Equals=38567, Swaps=[20946, 20869, 21196]
+Increases=51149, Decreases=53523, Equals=52409, Swaps=[27964, 28060, 28419]
+Increases=63585, Decreases=66482, Equals=65418, Swaps=[34710, 34836, 35035]
+Increases=75445, Decreases=76959, Equals=76787, Swaps=[42331, 42466, 42290]
+Increases=87072, Decreases=88427, Equals=88032, Swaps=[49829, 49910, 49703]
+Increases=99968, Decreases=99058, Equals=100688, Swaps=[56785, 56696, 56726]
+Increases=110838, Decreases=108767, Equals=110874, Swaps=[64203, 64266, 63926]
+Increases=121410, Decreases=120289, Equals=123673, Swaps=[70846, 70904, 70912]
+Increases=134097, Decreases=131615, Equals=136951, Swaps=[77623, 77644, 77750]
+Increases=144671, Decreases=141028, Equals=147907, Swaps=[85009, 85201, 85104]
+Increases=156254, Decreases=153099, Equals=160642, Swaps=[91758, 92199, 92011]
+Increases=169189, Decreases=165520, Equals=174107, Swaps=[98737, 99509, 99354]
+Increases=179919, Decreases=177372, Equals=185803, Swaps=[106484, 106982, 106700]
+Increases=190709, Decreases=187739, Equals=197485, Swaps=[113887, 114542, 113984]
+Increases=201336, Decreases=199089, Equals=209057, Swaps=[121399, 121856, 121340]
+Increases=212687, Decreases=209469, Equals=220702, Swaps=[128537, 129276, 128389]
+Increases=225268, Decreases=220566, Equals=233176, Swaps=[135177, 136041, 134963]
+Increases=235940, Decreases=231053, Equals=244104, Swaps=[142400, 143406, 142236]
+Increases=246694, Decreases=242029, Equals=254403, Swaps=[149555, 150410, 149477]
+Increases=257647, Decreases=253450, Equals=265839, Swaps=[156669, 157928, 157034]
+Increases=270463, Decreases=267561, Equals=278771, Swaps=[163292, 164648, 163559]
+Increases=282003, Decreases=278905, Equals=292238, Swaps=[170172, 171517, 170449]
+Increases=293369, Decreases=291264, Equals=304916, Swaps=[177393, 178612, 177579]
+Increases=304877, Decreases=303893, Equals=316347, Swaps=[184334, 185194, 184437]
+Increases=315164, Decreases=314506, Equals=326763, Swaps=[191750, 192592, 191677]
+Increases=327411, Decreases=324796, Equals=338587, Swaps=[199150, 200032, 199057]
+Increases=338461, Decreases=335357, Equals=349110, Swaps=[206251, 207334, 206067]
+increasing iterations: 349857
+decreasing iterations: 346626
+equals iterations: 360369
+swap successes: 213219 214196 212832
+	Command being timed: "./rwlock/app_rwlock 100 30"
+	User time (seconds): 8.28
+	System time (seconds): 26.92
+	Percent of CPU this job got: 117%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:30.02
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 1664
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 2
+	Minor (reclaiming a frame) page faults: 96
+	Voluntary context switches: 391635
+	Involuntary context switches: 13
+	Swaps: 0
+	File system inputs: 48
+	File system outputs: 8
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

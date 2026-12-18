@@ -2,7 +2,6 @@
 #define MYTHREAD_H
 
 #include <stdbool.h>
-#include <ucontext.h>
 #include <setjmp.h>
 #include <stddef.h>
 
@@ -11,12 +10,11 @@ typedef struct mythread {
 
     void* (*start_routine)(void*);
     void* args;
-    ucontext_t before_start_routine;
 
     void* retval;
 
     int detached;
-    int cancelled;
+    volatile int cancelled;
     volatile int finished;
     int joined;
 
@@ -26,25 +24,19 @@ typedef struct mythread {
     int child_tid;
 
     jmp_buf env;
+    volatile int env_ready;
+
+    struct mythread* next;
 } mythread_struct;
 
 typedef mythread_struct* mythread_t;
 
-int mythread_create(mythread_t* thread,
-    void* (*start_routine)(void*),
-    void* args);
-
-int mythread_join(mythread_t thread,
-    void** retval);
-
-int mythread_cancel(mythread_t thread);
-
+int  mythread_create(mythread_t* thread, void* (*start_routine)(void*), void* args);
+int  mythread_join(mythread_t thread, void** retval);
+int  mythread_cancel(mythread_t thread);
 void mythread_testcancel(void);
-
-int mythread_detach(mythread_t thread);
-
+int  mythread_detach(mythread_t thread);
 mythread_t mythread_self(void);
-
-[[noreturn]] void mythread_exit(void* retval);
+void mythread_exit(void* retval) __attribute__((noreturn));
 
 #endif

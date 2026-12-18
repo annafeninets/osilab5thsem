@@ -1,0 +1,200 @@
+## 1. `queue-example` — эталон (2.1.a)
+
+```bash
+./queue-example
+```
+
+**Что показать:**
+- 10 успешных `ok 1: add value ...`
+- 10 успешных `ok: 1: get value ...` + 2 `ok: 0`
+- блок `--- re-add after drain ---` работает
+- в конце `main: done`
+
+**Показать исправление (по желанию):**
+```bash
+# посмотреть строку с исправлением висящего last
+grep -n "if (!q->first)" queue.c
+```
+
+---
+
+## 2. `queue-threads` — гонки, один CPU (2.1.b.i)
+
+```bash
+# один запуск (может зависнуть — тогда Ctrl+C)
+timeout 10 ./queue-threads
+```
+
+**Что показать:**
+- красные `ERROR: get value is X but expected - Y`
+- возможен `Segmentation fault`
+- возможен `Assertion failed`
+- `reader: done` / `writer: done` / `main: done`
+
+**Многократные прогоны для статистики:**
+```bash
+# сколько ERROR в 20 прогонах
+for i in $(seq 1 20); do
+  timeout 10 ./queue-threads 2>&1 | grep -c ERROR
+done
+
+# сколько раз упал (segfault/assert)
+for i in $(seq 1 20); do
+  timeout 10 ./queue-threads >/dev/null 2>&1
+  echo "run $i: exit=$?"
+done
+```
+
+**Коды выхода:** `0` — успех, `124` — timeout, `134` — assert (`SIGABRT`), `139` — segfault (`SIGSEGV`).
+
+---
+
+## 3. Размер очереди (2.1.b.ii.1)
+
+В `queue-threads.c` меняете `queue_init(10000)` и пересобираете:
+
+```bash
+# малый размер
+sed -i 's/queue_init([0-9]*)/queue_init(1000)/' queue-threads.c
+make queue-threads
+timeout 10 ./queue-threads 2>&1 | grep -c ERROR
+
+# средний
+sed -i 's/queue_init([0-9]*)/queue_init(10000)/' queue-threads.c
+make queue-threads
+timeout 10 ./queue-threads 2>&1 | grep -c ERROR
+
+# большой
+sed -i 's/queue_init([0-9]*)/queue_init(1000000)/' queue-threads.c
+make queue-threads
+timeout 10 ./queue-threads 2>&1 | grep -c ERROR
+```
+
+> Если не хотите `sed` — правьте вручную в редакторе и делайте `make queue-threads`.
+
+**Вернуть исходное:**
+```bash
+sed -i 's/queue_init([0-9]*)/queue_init(10000)/' queue-threads.c
+make queue-threads
+```
+
+---
+
+## 4. Привязка к CPU (2.1.b.ii.2)
+
+### 4.1. Один CPU
+
+```bash
+# в reader и writer стоит set_cpu(1) — по умолчанию
+timeout 10 ./queue-threads 2>&1 | grep -c ERROR
+```
+
+### 4.2. Разные CPU
+
+Правьте вручную в `queue-threads.c`: в `reader` — `set_cpu(0)`, в `writer` — `set_cpu(1)`. Затем:
+
+```bash
+make queue-threads
+timeout 10 ./queue-threads 2>&1 | grep -c ERROR
+```
+
+**Быстрая правка через `sed` (осторожно — заменит оба вхождения):**
+```bash
+# сначала в reader поставить 0 (первое вхождение set_cpu)
+sed -i '0,/set_cpu(1)/s//set_cpu(0)/' queue-threads.c
+grep -n "set_cpu" queue-threads.c   # проверить: reader — 0, writer — 1
+make queue-threads
+timeout 10 ./queue-threads 2>&1 | grep -c ERROR
+```
+
+**Вернуть обратно:**
+```bash
+sed -i 's/set_cpu(0)/set_cpu(1)/' queue-threads.c
+make queue-threads
+```
+
+> Если `nproc` = 1 — `set_cpu(1)` вернёт ошибку, `set_cpu` её напечатает и продолжит. Показать вывод `set_cpu: pthread_setaffinity failed for cpu 1: Invalid argument`.
+
+---
+
+## 5. `sched_yield()` (2.1.b.ii.3)
+
+Закомментировать в `main`:
+
+```bash
+# закомментировать
+sed -i 's/^\( *\)sched_yield();/\1\/\/ sched_yield();/' queue-threads.c
+grep -n "sched_yield" queue-threads.c
+make queue-threads
+timeout 10 ./queue-threads 2>&1 | grep -c ERROR
+
+# вернуть
+sed -i 's|^\( *\)// sched_yield();|\1sched_yield();|' queue-threads.c
+make queue-threads
+```
+
+**Что показать:** без `yield` writer может стартовать раньше и заполнить очередь — ошибок может стать меньше или они смещаются.
+
+---
+
+## 6. Наблюдение (strace, ps, top)
+
+```bash
+# системные вызовы создания потоков
+strace -f -e trace=clone,futex,write timeout 5 ./queue-threads 2>&1 | head -40
+
+# потоки процесса во время работы (в другом терминале)
+./queue-threads &
+PID=$!
+ps -L -p $PID
+cat /proc/$PID/status | grep Threads
+kill $PID
+
+# загрузка CPU
+timeout 5 ./queue-threads >/dev/null 2>&1
+top -b -n 1 | head -20
+```
+
+**Что показать:** `clone` с флагами `CLONE_VM|CLONE_THREAD`, одинаковый PID у потоков, разные TID в `ps -L`.
+
+---
+
+## 7. Проверка на UB/утечки (если есть)
+
+```bash
+# AddressSanitizer — покажет use-after-free при гонках
+gcc -fsanitize=address -g -O0 -pthread queue.c queue-threads.c -o queue-threads-asan
+timeout 10 ./queue-threads-asan
+
+# ThreadSanitizer — покажет data race
+gcc -fsanitize=thread -g -O0 -pthread queue.c queue-threads.c -o queue-threads-tsan
+timeout 10 ./queue-threads-tsan 2>&1 | head -40
+```
+
+**Что показать:** ASan сообщает `heap-use-after-free`, TSan — `data race` на `q->count`, `q->first`, `q->last`.
+
+---
+
+## 8. Шпаргалка одной строкой (для быстрого прогона)
+
+```bash
+make && ./queue-example && echo "---" && for i in $(seq 1 10); do timeout 10 ./queue-threads 2>&1 | grep -c ERROR; done
+```
+
+
+---
+
+## Важно: вернуть исходное состояние перед сдачей
+
+```bash
+# вернуть размер
+sed -i 's/queue_init([0-9]*)/queue_init(10000)/' queue-threads.c
+# вернуть set_cpu
+sed -i 's/set_cpu(0)/set_cpu(1)/' queue-threads.c
+# вернуть sched_yield
+sed -i 's|^\( *\)// sched_yield();|\1sched_yield();|' queue-threads.c
+# пересобрать
+make
+```
+
+Проверьте `grep -n "set_cpu\|sched_yield\|queue_init" queue-threads.c` — должно быть: два `set_cpu(1)`, один `sched_yield()`, `queue_init(10000)`.

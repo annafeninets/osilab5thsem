@@ -1,0 +1,57 @@
+Increases=6, Decreases=5, Equals=5, Swaps=[735, 548, 344]
+Increases=4056, Decreases=4065, Equals=4064, Swaps=[932371, 880410, 921913]
+Increases=7413, Decreases=7433, Equals=7433, Swaps=[1787337, 1738847, 1827117]
+Increases=9775, Decreases=9803, Equals=9807, Swaps=[2660139, 2580866, 2750014]
+Increases=12065, Decreases=12102, Equals=12105, Swaps=[3578253, 3480494, 3610192]
+Increases=14214, Decreases=14275, Equals=14271, Swaps=[4425086, 4317872, 4464465]
+Increases=16371, Decreases=16450, Equals=16442, Swaps=[5285232, 5164518, 5333606]
+Increases=18558, Decreases=18642, Equals=18632, Swaps=[6160696, 6041559, 6216928]
+Increases=20697, Decreases=20789, Equals=20778, Swaps=[7005528, 6892333, 7077035]
+Increases=22830, Decreases=22926, Equals=22916, Swaps=[7853202, 7744116, 7943012]
+Increases=24974, Decreases=25072, Equals=25062, Swaps=[8724761, 8612749, 8821476]
+Increases=27120, Decreases=27221, Equals=27212, Swaps=[9595726, 9480452, 9699131]
+Increases=29249, Decreases=29352, Equals=29343, Swaps=[10459088, 10344415, 10569634]
+Increases=31379, Decreases=31486, Equals=31475, Swaps=[11323047, 11207839, 11441376]
+Increases=33540, Decreases=33649, Equals=33639, Swaps=[12206602, 12093421, 12331568]
+Increases=35674, Decreases=35786, Equals=35778, Swaps=[13080138, 12968424, 13213415]
+Increases=37806, Decreases=37920, Equals=37913, Swaps=[13953009, 13842279, 14089760]
+Increases=39929, Decreases=40046, Equals=40040, Swaps=[14821724, 14708082, 14962645]
+Increases=42028, Decreases=42148, Equals=42142, Swaps=[15679369, 15565811, 15822220]
+Increases=44177, Decreases=44300, Equals=44294, Swaps=[16561637, 16447300, 16709329]
+Increases=46290, Decreases=46417, Equals=46409, Swaps=[17430464, 17318148, 17581788]
+Increases=48424, Decreases=48557, Equals=48547, Swaps=[18301748, 18190954, 18456809]
+Increases=50551, Decreases=50688, Equals=50678, Swaps=[19169774, 19061918, 19334015]
+Increases=52671, Decreases=52811, Equals=52801, Swaps=[20034285, 19922229, 20203850]
+Increases=54800, Decreases=54945, Equals=54936, Swaps=[20905609, 20790816, 21077930]
+Increases=56951, Decreases=57098, Equals=57088, Swaps=[21779850, 21664084, 21957901]
+Increases=59052, Decreases=59205, Equals=59195, Swaps=[22634725, 22522826, 22820924]
+Increases=61183, Decreases=61337, Equals=61327, Swaps=[23504389, 23395890, 23697487]
+Increases=63308, Decreases=63467, Equals=63456, Swaps=[24375187, 24269191, 24574352]
+Increases=65436, Decreases=65596, Equals=65586, Swaps=[25243283, 25138766, 25445594]
+increasing iterations: 67551
+decreasing iterations: 67715
+equals iterations: 67706
+swap successes: 26110376 26003622 26316688
+	Command being timed: "./spinloc/app_spinlock 10000 30"
+	User time (seconds): 180.00
+	System time (seconds): 0.00
+	Percent of CPU this job got: 599%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:30.02
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 2816
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 413
+	Voluntary context switches: 34
+	Involuntary context switches: 95
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 8
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

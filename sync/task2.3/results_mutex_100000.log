@@ -1,0 +1,57 @@
+Increases=4, Decreases=3, Equals=3, Swaps=[5452, 2258, 629]
+Increases=254, Decreases=253, Equals=253, Swaps=[618019, 616861, 659242]
+Increases=464, Decreases=464, Equals=463, Swaps=[1220278, 1221579, 1359124]
+Increases=660, Decreases=660, Equals=659, Swaps=[1835132, 1838892, 2026120]
+Increases=846, Decreases=846, Equals=845, Swaps=[2430025, 2443162, 2653366]
+Increases=1048, Decreases=1048, Equals=1047, Swaps=[3049780, 3066405, 3305637]
+Increases=1225, Decreases=1225, Equals=1224, Swaps=[3617621, 3654510, 3915355]
+Increases=1432, Decreases=1433, Equals=1432, Swaps=[4252246, 4262601, 4561596]
+Increases=1623, Decreases=1624, Equals=1623, Swaps=[4857629, 4878244, 5186504]
+Increases=1822, Decreases=1822, Equals=1822, Swaps=[5463311, 5473931, 5819588]
+Increases=2028, Decreases=2029, Equals=2028, Swaps=[6091978, 6087914, 6446724]
+Increases=2226, Decreases=2228, Equals=2228, Swaps=[6695865, 6689772, 7083547]
+Increases=2418, Decreases=2419, Equals=2418, Swaps=[7290366, 7283448, 7694038]
+Increases=2610, Decreases=2611, Equals=2610, Swaps=[7889460, 7910365, 8311467]
+Increases=2798, Decreases=2799, Equals=2799, Swaps=[8501646, 8515203, 8939069]
+Increases=2994, Decreases=2996, Equals=2995, Swaps=[9092589, 9103057, 9554326]
+Increases=3179, Decreases=3181, Equals=3180, Swaps=[9676029, 9675919, 10152275]
+Increases=3336, Decreases=3338, Equals=3338, Swaps=[10254355, 10246995, 10733856]
+Increases=3514, Decreases=3517, Equals=3516, Swaps=[10832454, 10838078, 11337603]
+Increases=3679, Decreases=3682, Equals=3681, Swaps=[11386165, 11399444, 11912146]
+Increases=3843, Decreases=3847, Equals=3847, Swaps=[11955601, 11954734, 12484441]
+Increases=3995, Decreases=3999, Equals=3998, Swaps=[12484203, 12479866, 13013414]
+Increases=4152, Decreases=4157, Equals=4156, Swaps=[13033303, 13044926, 13572509]
+Increases=4288, Decreases=4293, Equals=4292, Swaps=[13560289, 13570001, 14096116]
+Increases=4448, Decreases=4453, Equals=4452, Swaps=[14101498, 14108548, 14640928]
+Increases=4590, Decreases=4595, Equals=4594, Swaps=[14630630, 14635683, 15181927]
+Increases=4736, Decreases=4741, Equals=4740, Swaps=[15182655, 15188203, 15751640]
+Increases=4878, Decreases=4883, Equals=4883, Swaps=[15694005, 15723367, 16277965]
+Increases=5039, Decreases=5044, Equals=5044, Swaps=[16243161, 16277238, 16848584]
+Increases=5215, Decreases=5221, Equals=5220, Swaps=[16813475, 16855688, 17443465]
+increasing iterations: 5358
+decreasing iterations: 5364
+equals iterations: 5363
+swap successes: 17376854 17414494 18000901
+	Command being timed: "./mutex/app_mutex 100000 30"
+	User time (seconds): 153.47
+	System time (seconds): 13.52
+	Percent of CPU this job got: 553%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:30.15
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 17152
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 4005
+	Voluntary context switches: 234018
+	Involuntary context switches: 89
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 8
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

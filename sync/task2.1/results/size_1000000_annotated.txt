@@ -1,0 +1,23 @@
+anya@myprecious:~/osilab1/os/sync/task2.1$ timeout 60 ./queue-threads 2>&1 | head -30
+main [1312 1311 1312]
+qmonitor: [1312 1311 1313]
+queue stats: current size 0; attempts: (0 0 0); counts (0 0 0)
+reader [1312 1311 1314]
+set_cpu: set cpu 0
+writer [1312 1311 1315]
+set_cpu: set cpu 1
+queue stats: current size 0; attempts: (98 70413420 -70413322); counts (97 97 0)
+queue stats: current size 0; attempts: (196 137962291 -137962095); counts (195 195 0)
+queue stats: current size 0; attempts: (294 207789878 -207789584); counts (293 293 0)
+queue stats: current size 0; attempts: (392 276492658 -276492266); counts (391 391 0)
+queue stats: current size 1; attempts: (491 346962997 -346962506); counts (490 489 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (589 415216372 -415215783); counts (588 587 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 0; attempts: (687 482919812 -482919125); counts (686 686 0)
+queue stats: current size 0; attempts: (785 550476513 -550475728); counts (784 784 0)
+queue stats: current size 1; attempts: (884 619224196 -619223312); counts (883 882 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (982 688182385 -688181403); counts (981 980 1)   <- застрявший элемент (size=1, add-get=1)
+writer: done, i=1000
+reader: done, expected=1000
+queue stats: current size 0; attempts: (1000 701361713 -701360713); counts (1000 1000 0)
+main: done
+anya@myprecious:~/osilab1/os/sync/task2.1$ 

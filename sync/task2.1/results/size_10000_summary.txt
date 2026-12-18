@@ -1,0 +1,7 @@
+tag: size_10000
+title: Размер очереди 10000
+max_count=10000 N_ITER=1000 reader_cpu=0 writer_cpu=1 sched_yield=on
+rc=0
+errors=0
+--- final stats ---
+queue stats: current size 0; attempts: (1000 701557483 -701556483); counts (1000 1000 0)

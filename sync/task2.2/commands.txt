@@ -1,0 +1,256 @@
+## 1. Папка `d` — сценарий 2.2d
+
+**Терминал 1:**
+```bash
+cd ~/os/sync/task2.2/d
+./queue-threads
+```
+
+**Терминал 2 (пока идёт):**
+```bash
+top -H -p $(pgrep -n queue-threads)
+```
+
+Смотрим: читатель в `S`, CPU низкий, `current size` около 0.
+
+**Показать строку с `usleep`:**
+```bash
+grep -n "usleep" queue-threads.c
+```
+
+**Остановить:**
+```bash
+# в терминале 1
+Ctrl+C
+```
+
+---
+
+## 2. Папка `spinloc` — спинлок
+
+**Терминал 1:**
+```bash
+cd ~/os/sync/task2.2/spinloc
+./queue-threads
+```
+
+**Терминал 2:**
+```bash
+top -H -p $(pgrep -n queue-threads)
+```
+
+Смотрим: потоки в `R`, CPU ~100–200%. Это цена активного ожидания.
+
+**Показать инициализацию:**
+```bash
+grep -n "pthread_spin" queue.c queue.h
+```
+
+**Дополнительно (по желанию) — состояние потока:**
+```bash
+ps -L -o pid,tid,stat,pcpu,comm -p $(pgrep -n queue-threads)
+```
+
+**Остановить:**
+```bash
+Ctrl+C
+```
+
+---
+
+## 3. Папка `mutex` — мьютекс без condvar
+
+**Терминал 1:**
+```bash
+cd ~/os/sync/task2.2/mutex
+./queue-threads
+```
+
+**Терминал 2:**
+```bash
+top -H -p $(pgrep -n queue-threads)
+```
+
+Смотрим: CPU ниже, чем у спинлока, но всё ещё заметный. Потоки часть времени в `S`, часть в `R`.
+
+**Показать, что ожидание — активный цикл в `queue-threads.c`:**
+```bash
+grep -n -A3 "queue_get" queue-threads.c | head -n 20
+```
+
+**Остановить:**
+```bash
+Ctrl+C
+```
+
+---
+
+## 4. Папка `ConditionalVariable` — главный результат
+
+**Терминал 1:**
+```bash
+cd ~/os/sync/task2.2/ConditionalVariable
+./queue-threads
+```
+
+**Терминал 2:**
+```bash
+top -H -p $(pgrep -n queue-threads)
+```
+
+Смотрим: читатель в `S`, CPU почти 0%.
+
+**Показать код ожидания:**
+```bash
+grep -n -B1 -A3 "pthread_cond_wait" queue.c
+```
+
+**Показать, что поток реально спит:**
+```bash
+ps -L -o pid,tid,stat,pcpu,comm -p $(pgrep -n queue-threads)
+```
+
+Ожидаемо: у читателя `STAT = S` (interruptible sleep), `%CPU` близко к 0.
+
+**Показать системный вызов, в котором спит поток (по желанию):**
+```bash
+timeout 3 strace -f -e trace=futex ./queue-threads 2>&1 | grep -m 5 futex
+```
+
+**Остановить:**
+```bash
+Ctrl+C
+```
+
+---
+
+## 5. Папка `semafor` — семафоры
+
+**Терминал 1:**
+```bash
+cd ~/os/sync/task2.2/semafor
+./queue-threads
+```
+
+**Терминал 2:**
+```bash
+top -H -p $(pgrep -n queue-threads)
+```
+
+Смотрим: по поведению похоже на condvar — потоки спят, CPU низкий.
+
+**Показать инициализацию и использование:**
+```bash
+grep -n "sem_" queue.c
+```
+
+**Остановить:**
+```bash
+Ctrl+C
+```
+
+---
+
+## 6. Сводное сравнение (после прогона всех)
+
+Быстрый скрипт, который запускает каждую версию на 3 секунды и печатает нагрузку CPU, чтобы можно было сравнить на одном экране:
+
+```bash
+cd ~/os/sync/task2.2
+for d in d spinloc mutex ConditionalVariable semafor; do
+  echo "=== $d ==="
+  (cd "$d" && ./queue-threads >/dev/null 2>&1 &)
+  sleep 3
+  pid=$(pgrep -n queue-threads)
+  if [ -n "$pid" ]; then
+    ps -L -o tid,stat,pcpu,comm -p "$pid"
+    kill "$pid" 2>/dev/null
+  fi
+  sleep 1
+done
+```
+
+Ожидаемо:
+- `d` — низкий CPU, `S`;
+- `spinloc` — высокий CPU, `R`;
+- `mutex` — средний CPU, `R/S`;
+- `ConditionalVariable` — ~0%, `S`;
+- `semafor` — ~0%, `S`.
+
+---
+
+## 7. Дополнительные демонстрации (по запросу)
+
+### 7.1 Доказать, что без блокировки всё ломается
+
+```bash
+cd ~/os/sync/task2.2/spinloc
+cp queue.c queue.c.bak
+sed -i 's/pthread_spin_lock(&q->lock);//g; s/pthread_spin_unlock(&q->lock);//g' queue.c
+make
+timeout 5 ./queue-threads 2>&1 | grep -m 5 "ERROR"
+mv queue.c.bak queue.c
+make
+```
+
+Ожидаемо: строки `ERROR: get value is X but expected - Y` или `Segmentation fault`.
+
+### 7.2 Разные размеры очереди
+
+```bash
+cd ~/os/sync/task2.2/ConditionalVariable
+cp queue-threads.c queue-threads.c.bak
+for n in 1000 10000 100000; do
+  sed -i "s/queue_init([0-9]*)/queue_init($n)/" queue-threads.c
+  make >/dev/null
+  echo "=== max_count=$n ==="
+  timeout 3 ./queue-threads 2>&1 | grep -m 2 "queue stats"
+done
+mv queue-threads.c.bak queue-threads.c
+make
+```
+
+Смотрим, как меняется `current size`.
+
+### 7.3 `sched_yield` перед созданием второго потока
+
+```bash
+cd ~/os/sync/task2.2/d
+grep -n "sched_yield" queue-threads.c
+```
+
+Показать строку и объяснить: подсказка планировщику отдать CPU другому потоку, чтобы читатель стартовал раньше писателя.
+
+### 7.4 Проверка привязки к CPU
+
+```bash
+cd ~/os/sync/task2.2/spinloc
+(./queue-threads >/dev/null 2>&1 &)
+sleep 1
+pid=$(pgrep -n queue-threads)
+taskset -pc "$pid"
+kill "$pid" 2>/dev/null
+```
+
+Показать, что потоки привязаны к CPU 1 и CPU 2.
+
+---
+8. Быстрая шпаргалка команд
+
+```bash
+# подготовка
+cd ~/os/sync/task2.2
+ls -1
+
+# каждая версия
+for d in d spinloc mutex ConditionalVariable semafor; do
+  echo "### $d ###"
+  ( cd "$d" && ./queue-threads & )
+  sleep 3
+  pid=$(pgrep -n queue-threads)
+  [ -n "$pid" ] && ps -L -o tid,stat,pcpu,comm -p "$pid"
+  [ -n "$pid" ] && kill "$pid"
+  sleep 1
+done
+```
+

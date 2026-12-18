@@ -1,0 +1,21 @@
+main [1468 1467 1468]
+qmonitor: [1468 1467 1469]
+queue stats: current size 0; attempts: (0 0 0); counts (0 0 0)
+reader [1468 1467 1470]
+set_cpu: set cpu 0
+writer [1468 1467 1471]
+set_cpu: set cpu 1
+queue stats: current size 1; attempts: (99 91556777 -91556678); counts (98 97 1)
+queue stats: current size 1; attempts: (197 179057049 -179056852); counts (196 195 1)
+queue stats: current size 0; attempts: (295 268990862 -268990567); counts (294 294 0)
+queue stats: current size 1; attempts: (394 358679451 -358679057); counts (393 392 1)
+queue stats: current size 1; attempts: (492 448620895 -448620403); counts (491 490 1)
+queue stats: current size 1; attempts: (590 538174380 -538173790); counts (589 588 1)
+queue stats: current size 0; attempts: (688 627772623 -627771935); counts (687 687 0)
+queue stats: current size 0; attempts: (786 717316937 -717316151); counts (785 785 0)
+queue stats: current size 1; attempts: (885 806648551 -806647666); counts (884 883 1)
+queue stats: current size 1; attempts: (983 895231474 -895230491); counts (982 981 1)
+writer: done, i=1000
+reader: done, expected=1000
+queue stats: current size 0; attempts: (1000 911572656 -911571656); counts (1000 1000 0)
+main: done

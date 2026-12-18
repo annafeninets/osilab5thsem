@@ -1,0 +1,321 @@
+
+================================================================
+ Базовый (как в отчёте)
+ max_count=5  N_ITER=1000  reader_cpu=0  writer_cpu=1  sched_yield=on
+================================================================
+anya@myprecious:~/osilab1/os/sync/task2.1$ timeout 60 ./queue-threads 2>&1 | head -30
+main [1156 1155 1156]
+qmonitor: [1156 1155 1157]
+queue stats: current size 0; attempts: (0 0 0); counts (0 0 0)
+reader [1156 1155 1158]
+set_cpu: set cpu 0
+writer [1156 1155 1159]
+set_cpu: set cpu 1
+queue stats: current size 0; attempts: (98 68467978 -68467880); counts (97 97 0)
+queue stats: current size 1; attempts: (197 138159724 -138159527); counts (196 195 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (295 206549635 -206549340); counts (294 293 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (393 278555673 -278555280); counts (392 391 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (491 344849984 -344849493); counts (490 489 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 0; attempts: (589 410441794 -410441205); counts (588 588 0)
+queue stats: current size 0; attempts: (687 477379992 -477379305); counts (686 686 0)
+queue stats: current size 0; attempts: (785 543665427 -543664642); counts (784 784 0)
+queue stats: current size 1; attempts: (884 612126930 -612126046); counts (883 882 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (982 680221580 -680220598); counts (981 980 1)   <- застрявший элемент (size=1, add-get=1)
+writer: done, i=1000
+reader: done, expected=1000
+queue stats: current size 0; attempts: (1000 694453373 -694452373); counts (1000 1000 0)
+main: done
+anya@myprecious:~/osilab1/os/sync/task2.1$ 
+tag: base
+title: Базовый (как в отчёте)
+max_count=5 N_ITER=1000 reader_cpu=0 writer_cpu=1 sched_yield=on
+rc=0
+errors=0
+--- final stats ---
+queue stats: current size 0; attempts: (1000 694453373 -694452373); counts (1000 1000 0)
+
+================================================================
+ Размер очереди 1000
+ max_count=1000  N_ITER=1000  reader_cpu=0  writer_cpu=1  sched_yield=on
+================================================================
+anya@myprecious:~/osilab1/os/sync/task2.1$ timeout 60 ./queue-threads 2>&1 | head -30
+main [1194 1193 1194]
+qmonitor: [1194 1193 1195]
+queue stats: current size 0; attempts: (0 0 0); counts (0 0 0)
+reader [1194 1193 1196]
+set_cpu: set cpu 0
+writer [1194 1193 1197]
+set_cpu: set cpu 1
+queue stats: current size 0; attempts: (98 64964558 -64964460); counts (97 97 0)
+queue stats: current size 1; attempts: (197 131871255 -131871058); counts (196 195 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (295 200754878 -200754583); counts (294 293 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (393 269901334 -269900941); counts (392 391 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (491 335618401 -335617910); counts (490 489 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (589 404142125 -404141536); counts (588 587 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 0; attempts: (687 473990937 -473990250); counts (686 686 0)
+queue stats: current size 0; attempts: (785 543755805 -543755020); counts (784 784 0)
+queue stats: current size 1; attempts: (884 612044925 -612044041); counts (883 882 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (982 682288343 -682287361); counts (981 980 1)   <- застрявший элемент (size=1, add-get=1)
+writer: done, i=1000
+reader: done, expected=1000
+queue stats: current size 0; attempts: (1000 695500848 -695499848); counts (1000 1000 0)
+main: done
+anya@myprecious:~/osilab1/os/sync/task2.1$ 
+tag: size_1000
+title: Размер очереди 1000
+max_count=1000 N_ITER=1000 reader_cpu=0 writer_cpu=1 sched_yield=on
+rc=0
+errors=0
+--- final stats ---
+queue stats: current size 0; attempts: (1000 695500848 -695499848); counts (1000 1000 0)
+
+================================================================
+ Размер очереди 10000
+ max_count=10000  N_ITER=1000  reader_cpu=0  writer_cpu=1  sched_yield=on
+================================================================
+anya@myprecious:~/osilab1/os/sync/task2.1$ timeout 60 ./queue-threads 2>&1 | head -30
+main [1232 1231 1232]
+qmonitor: [1232 1231 1233]
+queue stats: current size 0; attempts: (0 0 0); counts (0 0 0)
+reader [1232 1231 1234]
+set_cpu: set cpu 0
+writer [1232 1231 1235]
+set_cpu: set cpu 1
+queue stats: current size 1; attempts: (99 68983086 -68982987); counts (98 97 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (197 142101211 -142101014); counts (196 195 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 0; attempts: (295 209788136 -209787841); counts (294 294 0)
+queue stats: current size 0; attempts: (393 278054247 -278053854); counts (392 392 0)
+queue stats: current size 1; attempts: (492 345878147 -345877655); counts (491 490 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (590 413452264 -413451674); counts (589 588 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 0; attempts: (688 481953728 -481953040); counts (687 687 0)
+queue stats: current size 0; attempts: (786 551982193 -551981407); counts (785 785 0)
+queue stats: current size 0; attempts: (884 619767665 -619766781); counts (883 883 0)
+queue stats: current size 1; attempts: (983 688610839 -688609856); counts (982 981 1)   <- застрявший элемент (size=1, add-get=1)
+writer: done, i=1000
+reader: done, expected=1000
+queue stats: current size 0; attempts: (1000 701557483 -701556483); counts (1000 1000 0)
+main: done
+anya@myprecious:~/osilab1/os/sync/task2.1$ 
+tag: size_10000
+title: Размер очереди 10000
+max_count=10000 N_ITER=1000 reader_cpu=0 writer_cpu=1 sched_yield=on
+rc=0
+errors=0
+--- final stats ---
+queue stats: current size 0; attempts: (1000 701557483 -701556483); counts (1000 1000 0)
+
+================================================================
+ Размер очереди 100000
+ max_count=100000  N_ITER=1000  reader_cpu=0  writer_cpu=1  sched_yield=on
+================================================================
+anya@myprecious:~/osilab1/os/sync/task2.1$ timeout 60 ./queue-threads 2>&1 | head -30
+main [1272 1271 1272]
+qmonitor: [1272 1271 1273]
+queue stats: current size 0; attempts: (0 0 0); counts (0 0 0)
+reader [1272 1271 1274]
+set_cpu: set cpu 0
+writer [1272 1271 1275]
+set_cpu: set cpu 1
+queue stats: current size 1; attempts: (99 69985193 -69985094); counts (98 97 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (197 138006109 -138005912); counts (196 195 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 0; attempts: (295 206503724 -206503429); counts (294 294 0)
+queue stats: current size 0; attempts: (393 275522563 -275522170); counts (392 392 0)
+queue stats: current size 1; attempts: (492 344321814 -344321322); counts (491 490 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (590 413302398 -413301808); counts (589 588 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (688 482373009 -482372321); counts (687 686 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (786 550685473 -550684687); counts (785 784 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 0; attempts: (884 619608100 -619607216); counts (883 883 0)
+queue stats: current size 0; attempts: (982 687662986 -687662004); counts (981 981 0)
+writer: done, i=1000
+reader: done, expected=1000
+queue stats: current size 0; attempts: (1000 701219545 -701218545); counts (1000 1000 0)
+main: done
+anya@myprecious:~/osilab1/os/sync/task2.1$ 
+tag: size_100000
+title: Размер очереди 100000
+max_count=100000 N_ITER=1000 reader_cpu=0 writer_cpu=1 sched_yield=on
+rc=0
+errors=0
+--- final stats ---
+queue stats: current size 0; attempts: (1000 701219545 -701218545); counts (1000 1000 0)
+
+================================================================
+ Размер очереди 1000000
+ max_count=1000000  N_ITER=1000  reader_cpu=0  writer_cpu=1  sched_yield=on
+================================================================
+anya@myprecious:~/osilab1/os/sync/task2.1$ timeout 60 ./queue-threads 2>&1 | head -30
+main [1312 1311 1312]
+qmonitor: [1312 1311 1313]
+queue stats: current size 0; attempts: (0 0 0); counts (0 0 0)
+reader [1312 1311 1314]
+set_cpu: set cpu 0
+writer [1312 1311 1315]
+set_cpu: set cpu 1
+queue stats: current size 0; attempts: (98 70413420 -70413322); counts (97 97 0)
+queue stats: current size 0; attempts: (196 137962291 -137962095); counts (195 195 0)
+queue stats: current size 0; attempts: (294 207789878 -207789584); counts (293 293 0)
+queue stats: current size 0; attempts: (392 276492658 -276492266); counts (391 391 0)
+queue stats: current size 1; attempts: (491 346962997 -346962506); counts (490 489 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (589 415216372 -415215783); counts (588 587 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 0; attempts: (687 482919812 -482919125); counts (686 686 0)
+queue stats: current size 0; attempts: (785 550476513 -550475728); counts (784 784 0)
+queue stats: current size 1; attempts: (884 619224196 -619223312); counts (883 882 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (982 688182385 -688181403); counts (981 980 1)   <- застрявший элемент (size=1, add-get=1)
+writer: done, i=1000
+reader: done, expected=1000
+queue stats: current size 0; attempts: (1000 701361713 -701360713); counts (1000 1000 0)
+main: done
+anya@myprecious:~/osilab1/os/sync/task2.1$ 
+tag: size_1000000
+title: Размер очереди 1000000
+max_count=1000000 N_ITER=1000 reader_cpu=0 writer_cpu=1 sched_yield=on
+rc=0
+errors=0
+--- final stats ---
+queue stats: current size 0; attempts: (1000 701361713 -701360713); counts (1000 1000 0)
+
+================================================================
+ Один CPU (оба на CPU 1)
+ max_count=5  N_ITER=1000  reader_cpu=1  writer_cpu=1  sched_yield=on
+================================================================
+anya@myprecious:~/osilab1/os/sync/task2.1$ timeout 60 ./queue-threads 2>&1 | head -30
+main [1350 1349 1350]
+qmonitor: [1350 1349 1351]
+queue stats: current size 0; attempts: (0 0 0); counts (0 0 0)
+reader [1350 1349 1352]
+set_cpu: set cpu 1
+writer [1350 1349 1353]
+set_cpu: set cpu 1
+queue stats: current size 1; attempts: (99 68895828 -68895729); counts (98 97 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (198 135570745 -135570547); counts (197 196 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (297 204997979 -204997682); counts (296 295 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 0; attempts: (395 273669278 -273668883); counts (394 394 0)
+queue stats: current size 1; attempts: (495 340842817 -340842322); counts (494 493 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 0; attempts: (593 407699216 -407698623); counts (592 592 0)
+queue stats: current size 1; attempts: (692 475383313 -475382621); counts (691 690 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (791 542112573 -542111782); counts (790 789 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 0; attempts: (889 612118082 -612117193); counts (888 888 0)
+queue stats: current size 0; attempts: (988 681651594 -681650606); counts (987 987 0)
+writer: done, i=1000
+reader: done, expected=1000
+queue stats: current size 0; attempts: (1000 690114423 -690113423); counts (1000 1000 0)
+main: done
+anya@myprecious:~/osilab1/os/sync/task2.1$ 
+tag: one_cpu
+title: Один CPU (оба на CPU 1)
+max_count=5 N_ITER=1000 reader_cpu=1 writer_cpu=1 sched_yield=on
+rc=0
+errors=0
+--- final stats ---
+queue stats: current size 0; attempts: (1000 690114423 -690113423); counts (1000 1000 0)
+
+================================================================
+ Разные CPU (0 и 1)
+ max_count=5  N_ITER=1000  reader_cpu=0  writer_cpu=1  sched_yield=on
+================================================================
+anya@myprecious:~/osilab1/os/sync/task2.1$ timeout 60 ./queue-threads 2>&1 | head -30
+main [1388 1387 1388]
+qmonitor: [1388 1387 1389]
+queue stats: current size 0; attempts: (0 0 0); counts (0 0 0)
+reader [1388 1387 1390]
+set_cpu: set cpu 0
+writer [1388 1387 1391]
+set_cpu: set cpu 1
+queue stats: current size 0; attempts: (98 68101129 -68101031); counts (97 97 0)
+queue stats: current size 0; attempts: (196 136682946 -136682750); counts (195 195 0)
+queue stats: current size 0; attempts: (294 205071487 -205071193); counts (293 293 0)
+queue stats: current size 1; attempts: (393 272855049 -272854656); counts (392 391 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (491 340375234 -340374743); counts (490 489 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 0; attempts: (589 407749890 -407749301); counts (588 588 0)
+queue stats: current size 0; attempts: (687 476028365 -476027678); counts (686 686 0)
+queue stats: current size 1; attempts: (786 544265820 -544265034); counts (785 784 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (884 611532124 -611531240); counts (883 882 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 0; attempts: (982 680039086 -680038104); counts (981 981 0)
+writer: done, i=1000
+reader: done, expected=1000
+queue stats: current size 0; attempts: (1000 693472469 -693471469); counts (1000 1000 0)
+main: done
+anya@myprecious:~/osilab1/os/sync/task2.1$ 
+tag: diff_cpu
+title: Разные CPU (0 и 1)
+max_count=5 N_ITER=1000 reader_cpu=0 writer_cpu=1 sched_yield=on
+rc=0
+errors=0
+--- final stats ---
+queue stats: current size 0; attempts: (1000 693472469 -693471469); counts (1000 1000 0)
+
+================================================================
+ С sched_yield()
+ max_count=5  N_ITER=1000  reader_cpu=0  writer_cpu=1  sched_yield=on
+================================================================
+anya@myprecious:~/osilab1/os/sync/task2.1$ timeout 60 ./queue-threads 2>&1 | head -30
+main [1426 1425 1426]
+qmonitor: [1426 1425 1427]
+queue stats: current size 0; attempts: (0 0 0); counts (0 0 0)
+reader [1426 1425 1428]
+set_cpu: set cpu 0
+writer [1426 1425 1429]
+set_cpu: set cpu 1
+queue stats: current size 1; attempts: (99 69684933 -69684834); counts (98 97 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (197 138553880 -138553683); counts (196 195 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (295 206995217 -206994922); counts (294 293 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 0; attempts: (393 276448794 -276448401); counts (392 392 0)
+queue stats: current size 0; attempts: (491 345663667 -345663176); counts (490 490 0)
+queue stats: current size 1; attempts: (590 414493267 -414492677); counts (589 588 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (688 483030536 -483029848); counts (687 686 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (786 551068383 -551067597); counts (785 784 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 0; attempts: (884 618333401 -618332517); counts (883 883 0)
+queue stats: current size 1; attempts: (983 687919113 -687918130); counts (982 981 1)   <- застрявший элемент (size=1, add-get=1)
+writer: done, i=1000
+reader: done, expected=1000
+queue stats: current size 0; attempts: (1000 700632856 -700631856); counts (1000 1000 0)
+main: done
+anya@myprecious:~/osilab1/os/sync/task2.1$ 
+tag: with_yield
+title: С sched_yield()
+max_count=5 N_ITER=1000 reader_cpu=0 writer_cpu=1 sched_yield=on
+rc=0
+errors=0
+--- final stats ---
+queue stats: current size 0; attempts: (1000 700632856 -700631856); counts (1000 1000 0)
+
+================================================================
+ Без sched_yield()
+ max_count=5  N_ITER=1000  reader_cpu=0  writer_cpu=1  sched_yield=off
+================================================================
+anya@myprecious:~/osilab1/os/sync/task2.1$ timeout 60 ./queue-threads 2>&1 | head -30
+main [1468 1467 1468]
+qmonitor: [1468 1467 1469]
+queue stats: current size 0; attempts: (0 0 0); counts (0 0 0)
+reader [1468 1467 1470]
+set_cpu: set cpu 0
+writer [1468 1467 1471]
+set_cpu: set cpu 1
+queue stats: current size 1; attempts: (99 91556777 -91556678); counts (98 97 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (197 179057049 -179056852); counts (196 195 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 0; attempts: (295 268990862 -268990567); counts (294 294 0)
+queue stats: current size 1; attempts: (394 358679451 -358679057); counts (393 392 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (492 448620895 -448620403); counts (491 490 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (590 538174380 -538173790); counts (589 588 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 0; attempts: (688 627772623 -627771935); counts (687 687 0)
+queue stats: current size 0; attempts: (786 717316937 -717316151); counts (785 785 0)
+queue stats: current size 1; attempts: (885 806648551 -806647666); counts (884 883 1)   <- застрявший элемент (size=1, add-get=1)
+queue stats: current size 1; attempts: (983 895231474 -895230491); counts (982 981 1)   <- застрявший элемент (size=1, add-get=1)
+writer: done, i=1000
+reader: done, expected=1000
+queue stats: current size 0; attempts: (1000 911572656 -911571656); counts (1000 1000 0)
+main: done
+anya@myprecious:~/osilab1/os/sync/task2.1$ 
+tag: without_yield
+title: Без sched_yield()
+max_count=5 N_ITER=1000 reader_cpu=0 writer_cpu=1 sched_yield=off
+rc=0
+errors=0
+--- final stats ---
+queue stats: current size 0; attempts: (1000 911572656 -911571656); counts (1000 1000 0)
+
+================================================================
+ Готово. Все результаты в results/all_results.txt
+ Отдельные файлы: results/*_annotated.txt (с пометками)
+                  results/*_summary.txt   (rc, errors, финальная статистика)
+================================================================

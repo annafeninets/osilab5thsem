@@ -1,0 +1,36 @@
+main [6372 6371 6372]
+qmonitor: [6372 6371 6373]
+queue stats: current size 0; attempts: (0 0 0); counts (0 0 0)
+reader [6372 6371 6374]
+set_cpu: set cpu 1
+writer [6372 6371 6375]
+set_cpu: set cpu 2
+queue stats: current size 0; attempts: (1664440 16383862 -14719422); counts (1664440 1664440 0)
+queue stats: current size 23; attempts: (3303337 32553164 -29249827); counts (3303337 3303314 23)
+queue stats: current size 0; attempts: (4886000 49356454 -44470454); counts (4886000 4886000 0)
+queue stats: current size 103; attempts: (6510581 65696255 -59185674); counts (6510581 6510478 103)
+queue stats: current size 5; attempts: (8173688 81409827 -73236139); counts (8173688 8173683 5)
+queue stats: current size 0; attempts: (9826649 97572182 -87745533); counts (9826649 9826649 0)
+queue stats: current size 4; attempts: (11482388 113714954 -102232566); counts (11482388 11482384 4)
+queue stats: current size 20; attempts: (13109120 129944548 -116835428); counts (13109120 13109100 20)
+queue stats: current size 96; attempts: (14730848 146430668 -131699820); counts (14730848 14730752 96)
+queue stats: current size 5; attempts: (16396454 162093760 -145697306); counts (16396454 16396449 5)
+queue stats: current size 0; attempts: (18062633 177563973 -159501340); counts (18062633 18062633 0)
+queue stats: current size 2; attempts: (19709008 193563812 -173854804); counts (19709008 19709006 2)
+queue stats: current size 0; attempts: (21361000 209403189 -188042189); counts (21361000 21361000 0)
+queue stats: current size 0; attempts: (22981709 225649163 -202667454); counts (22968135 22968135 0)
+queue stats: current size 1; attempts: (24617014 241165905 -216548891); counts (24603440 24603439 1)
+queue stats: current size 0; attempts: (26298430 256189040 -229890610); counts (26284856 26284856 0)
+queue stats: current size 15; attempts: (27973574 271537438 -243563864); counts (27960000 27959985 15)
+queue stats: current size 0; attempts: (29623766 286852438 -257228672); counts (29610192 29610192 0)
+queue stats: current size 0; attempts: (31287156 302792093 -271504937); counts (31273582 31273582 0)
+queue stats: current size 0; attempts: (32937669 318842180 -285904511); counts (32924095 32924095 0)
+queue stats: current size 1; attempts: (34595575 334652708 -300057133); counts (34582001 34582000 1)
+queue stats: current size 0; attempts: (36259574 350276222 -314016648); counts (36246000 36246000 0)
+queue stats: current size 0; attempts: (37929574 365661589 -327732015); counts (37916000 37916000 0)
+queue stats: current size 0; attempts: (39559012 381573020 -342014008); counts (39545438 39545438 0)
+queue stats: current size 0; attempts: (41210574 397348904 -356138330); counts (41197000 41197000 0)
+queue stats: current size 0; attempts: (42868946 412405352 -369536406); counts (42855372 42855372 0)
+queue stats: current size 0; attempts: (44501454 427611469 -383110015); counts (44487880 44487880 0)
+queue stats: current size 60; attempts: (46104925 443460291 -397355366); counts (46023913 46023853 60)
+queue stats: current size 136; attempts: (47669642 460392253 -412722611); counts (47588630 47588494 136)
