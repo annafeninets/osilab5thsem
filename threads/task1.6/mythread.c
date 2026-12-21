@@ -8,7 +8,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
-#include <pthread.h>
 #include <linux/futex.h>
 #include <sys/syscall.h>
 #include <stdint.h>
@@ -17,33 +16,33 @@
 #define STACK_SIZE (4096 * 2 * 1024)
 #define PAGE 4096
 
-static pthread_key_t  thread_key;
-static pthread_once_t key_once = PTHREAD_ONCE_INIT;
+static __thread mythread_t self_thread = NULL;
 
-static pthread_mutex_t reaper_lock = PTHREAD_MUTEX_INITIALIZER;
-static mythread_t       reaper_head = NULL;
-static pthread_t        reaper_tid;
-static int              reaper_started = 0;
-
-static void make_key(void) {
-    pthread_key_create(&thread_key, NULL);
+static volatile int reaper_lock = 0;
+static void lock_acquire(volatile int* l) {
+    while (__sync_lock_test_and_set(l, 1)) ;
 }
+static void lock_release(volatile int* l) {
+    __sync_lock_release(l);
+}
+
+static mythread_t reaper_head = NULL;
+static int       reaper_started = 0;
 
 static int futex_wait(volatile int* addr, int val) {
     return syscall(SYS_futex, addr, FUTEX_WAIT, val, NULL, NULL, 0);
 }
-
 static int futex_wake(volatile int* addr) {
     return syscall(SYS_futex, addr, FUTEX_WAKE, INT_MAX, NULL, NULL, 0);
 }
 
-static void* reaper_main(void* arg) {
+static int reaper_main(void* arg) {
     (void)arg;
     for (;;) {
-        pthread_mutex_lock(&reaper_lock);
+        lock_acquire(&reaper_lock);
         mythread_t list = reaper_head;
         reaper_head = NULL;
-        pthread_mutex_unlock(&reaper_lock);
+        lock_release(&reaper_lock);
 
         while (list) {
             mythread_t next = list->next;
@@ -60,33 +59,38 @@ static void* reaper_main(void* arg) {
         struct timespec ts = { .tv_sec = 0, .tv_nsec = 10 * 1000 * 1000 };
         nanosleep(&ts, NULL);
     }
-    return NULL;
+    return 0;
 }
 
 static void ensure_reaper(void) {
     if (!reaper_started) {
-        pthread_create(&reaper_tid, NULL, reaper_main, NULL);
-        pthread_detach(reaper_tid);
+        void* stack = mmap(NULL, STACK_SIZE, PROT_READ | PROT_WRITE,
+                           MAP_PRIVATE | MAP_ANONYMOUS | MAP_STACK, -1, 0);
+        if (stack == MAP_FAILED) return;
+        int flags = CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND |
+                    CLONE_THREAD | CLONE_SYSVSEM;
+        int tid = clone(reaper_main, (char*)stack + STACK_SIZE, flags, NULL);
+        if (tid == -1) {
+            munmap(stack, STACK_SIZE);
+            return;
+        }
         reaper_started = 1;
     }
 }
 
 static void enqueue_for_reaper(mythread_t t) {
-    pthread_mutex_lock(&reaper_lock);
+    lock_acquire(&reaper_lock);
     t->next = reaper_head;
     reaper_head = t;
-    pthread_mutex_unlock(&reaper_lock);
+    lock_release(&reaper_lock);
 }
 
 static void* create_stack(size_t* out_size) {
     void* stack = mmap(NULL, STACK_SIZE, PROT_NONE,
                        MAP_PRIVATE | MAP_ANONYMOUS | MAP_STACK, -1, 0);
-    if (stack == MAP_FAILED) {
-        perror("mmap");
-        return NULL;
-    }
-    if (mprotect((char*)stack + PAGE, STACK_SIZE - PAGE, PROT_WRITE | PROT_READ) != 0) {
-        perror("mprotect");
+    if (stack == MAP_FAILED) return NULL;
+    if (mprotect((char*)stack + PAGE, STACK_SIZE - PAGE,
+                 PROT_WRITE | PROT_READ) != 0) {
         munmap(stack, STACK_SIZE);
         return NULL;
     }
@@ -97,8 +101,7 @@ static void* create_stack(size_t* out_size) {
 static int start_routine_wrapper(void* args) {
     mythread_t thread = (mythread_t) args;
 
-    pthread_once(&key_once, make_key);
-    pthread_setspecific(thread_key, thread);
+    self_thread = thread;
 
     thread->env_ready = 1;
     if (setjmp(thread->env) == 0) {
@@ -119,7 +122,6 @@ static int start_routine_wrapper(void* args) {
 int mythread_create(mythread_t* thread,
                     void* (*start_routine)(void*),
                     void* args) {
-    pthread_once(&key_once, make_key);
     ensure_reaper();
 
     mythread_t t = (mythread_t) calloc(1, sizeof(*t));
@@ -157,7 +159,6 @@ int mythread_create(mythread_t* thread,
     );
 
     if (tid == -1) {
-        perror("clone");
         munmap(stack_base, stack_size);
         free(t);
         return -1;
@@ -210,8 +211,7 @@ int mythread_cancel(mythread_t thread) {
 }
 
 void mythread_testcancel(void) {
-    pthread_once(&key_once, make_key);
-    mythread_t thread = (mythread_t) pthread_getspecific(thread_key);
+    mythread_t thread = self_thread;
     if (!thread) return;
     if (!thread->cancelled) return;
     if (!thread->env_ready) return;
@@ -219,13 +219,14 @@ void mythread_testcancel(void) {
 }
 
 mythread_t mythread_self(void) {
-    pthread_once(&key_once, make_key);
-    return (mythread_t) pthread_getspecific(thread_key);
+    return self_thread;
 }
 
 void mythread_exit(void* retval) {
-    pthread_once(&key_once, make_key);
-    mythread_t thread = (mythread_t) pthread_getspecific(thread_key);
+    mythread_t thread = self_thread;
+    if (!thread) {
+        _exit(0);
+    }
     thread->retval = retval;
     longjmp(thread->env, 1);
 }
