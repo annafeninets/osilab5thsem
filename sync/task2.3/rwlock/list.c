@@ -115,12 +115,13 @@ void *increasing_thread(void *arg) {
             Node *next = current->next;
             pthread_rwlock_rdlock(&next->sync);
 
-            int cur_len = strlen(current->value);
+            int cur_len  = strlen(current->value);
             int next_len = strlen(next->value);
+            (void)cur_len;
+            (void)next_len;
 
             pthread_rwlock_unlock(&prev->sync);
-
-            prev = current;
+            prev    = current;
             current = next;
         }
 
@@ -156,12 +157,13 @@ void *decreasing_thread(void *arg) {
             Node *next = current->next;
             pthread_rwlock_rdlock(&next->sync);
 
-            int cur_len = strlen(current->value);
+            int cur_len  = strlen(current->value);
             int next_len = strlen(next->value);
+            (void)cur_len;
+            (void)next_len;
 
             pthread_rwlock_unlock(&prev->sync);
-
-            prev = current;
+            prev    = current;
             current = next;
         }
 
@@ -197,12 +199,13 @@ void *equal_thread(void *arg) {
             Node *next = current->next;
             pthread_rwlock_rdlock(&next->sync);
 
-            int cur_len = strlen(current->value);
+            int cur_len  = strlen(current->value);
             int next_len = strlen(next->value);
+            (void)cur_len;
+            (void)next_len;
 
             pthread_rwlock_unlock(&prev->sync);
-
-            prev = current;
+            prev    = current;
             current = next;
         }
 
@@ -224,11 +227,10 @@ void *swap_thread(void *arg) {
 
     while (!atomic_load(&stop_flag)) {
         Node *prev = l->start;
+        pthread_rwlock_wrlock(&prev->sync);
 
         while (!atomic_load(&stop_flag)) {
-            pthread_rwlock_wrlock(&prev->sync);
             Node *current = prev->next;
-
             if (!current) {
                 pthread_rwlock_unlock(&prev->sync);
                 break;
@@ -248,9 +250,9 @@ void *swap_thread(void *arg) {
 
                 if (prev->next == current && current->next == next) {
                     Node *nn = next->next;
-                    prev->next = next;
+                    prev->next    = next;
+                    next->next    = current;
                     current->next = nn;
-                    next->next = current;
 
                     pthread_rwlock_wrlock(&swap_lock[tid]);
                     swap_success[tid]++;
@@ -258,16 +260,18 @@ void *swap_thread(void *arg) {
                 }
 
                 pthread_rwlock_unlock(&next->sync);
-                pthread_rwlock_unlock(&current->sync);
-                pthread_rwlock_unlock(&prev->sync);
-            } else {
-                pthread_rwlock_unlock(&current->sync);
-                pthread_rwlock_unlock(&prev->sync);
-                prev = prev->next;
-                if (!prev) {
-                    break;
-                }
             }
+
+            pthread_rwlock_unlock(&prev->sync);
+            prev = current;
+            current = current->next;
+            if (!current) {
+                pthread_rwlock_unlock(&prev->sync);
+                break;
+            }
+            pthread_rwlock_wrlock(&current->sync);
+            pthread_rwlock_unlock(&prev->sync);
+            prev = current;
         }
     }
     return NULL;
