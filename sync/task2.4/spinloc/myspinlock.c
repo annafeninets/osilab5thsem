@@ -1,30 +1,17 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <pthread.h>
-#include <unistd.h>
 #include <stdatomic.h>
-#include <sys/syscall.h>
-
 #include "myspinlock.h"
 
-struct my_spinlock {
-    int lock;
-};
-
 void my_spinlock_init(my_spinlock_t *lock) {
-    *lock = 1;
+    atomic_store(lock, 0);
 }
 
 void my_spinlock_lock(my_spinlock_t *lock) {
-    while (1) {
-        int expected = 1;
-        if (atomic_compare_exchange_weak(lock, &expected, 0)) {
-            break;
-        }
+    int expected = 0;
+    while (!atomic_compare_exchange_weak(lock, &expected, 1)) {
+        expected = 0;
     }
 }
 
 void my_spinlock_unlock(my_spinlock_t *lock) {
-    const int expected = 0;
-    atomic_compare_exchange_strong(lock, &expected, 1);
+    atomic_store(lock, 0);
 }
