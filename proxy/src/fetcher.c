@@ -75,7 +75,6 @@ void *fetcher_main(void *arg)
 		goto close_fd;
 	}
 
-	/* читаем заголовки */
 	char hb[HDR_MAX];
 	size_t hl = 0;
 	char *hend = NULL;
@@ -109,9 +108,8 @@ void *fetcher_main(void *arg)
 		goto close_fd;
 	}
 
-	/* отдаём заголовки клиентам — они могут начать читать */
 	entry_set_headers(e, rs.head, rs.head_len);
-	rs.head = NULL; /* ownership moved */
+	rs.head = NULL;
 	int has_cl = rs.has_cl;
 	unsigned long long remaining = rs.cl;
 	int no_body = (rs.status == 204 || rs.status == 304 || rs.status < 200);
@@ -122,7 +120,6 @@ void *fetcher_main(void *arg)
 		goto close_fd;
 	}
 
-	/* тело: сначала то, что уже пришло вместе с заголовками */
 	char buf[IO_BUF];
 	size_t have = hl - head_len;
 	const char *src = hb + head_len;
@@ -154,7 +151,7 @@ void *fetcher_main(void *arg)
 			if (has_cl)
 				entry_fail(e, 502, "origin closed before full body");
 			else
-				entry_finish(e); /* chunked/unknown length — EOF = конец */
+				entry_finish(e);
 			goto close_fd;
 		}
 		if (errno == EINTR)
@@ -166,14 +163,13 @@ void *fetcher_main(void *arg)
 close_fd:
 	close(fd);
 done:
-	entry_release(c, e); /* fetcher's ref */
+	entry_release(c, e);
 	free(fa->host);
 	free(fa->req);
 	free(fa);
 	return NULL;
 }
 
-/* запустить поток загрузки; entry уже с refs для fetcher */
 int start_fetcher(cache_t *cache, entry_t *e,
                   const char *host, const char *port,
                   char *req, size_t req_len)

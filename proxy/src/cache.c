@@ -82,7 +82,6 @@ entry_t *cache_acquire(cache_t *c, const char *key, int *created)
 			UNLOCK(&c->mu);
 			return NULL;
 		}
-		/* refs = 1 (client) + 1 (fetcher, которого сейчас запустят) */
 		e->refs = 2;
 		*created = 1;
 		unsigned h = hash_key(key);
@@ -100,7 +99,6 @@ void entry_release(cache_t *c, entry_t *e)
 	LOCK(&c->mu);
 	e->refs--;
 	if (e->refs == 0) {
-		/* убираем из хэш-таблицы и освобождаем */
 		if (e->in_map) {
 			entry_t **pp = &c->buckets[hash_key(e->key)];
 			while (*pp && *pp != e)
@@ -185,7 +183,7 @@ int entry_wait_headers(entry_t *e, const char **head, size_t *hl,
 	return 0;
 }
 
-ssize_t entry_read(entry_t *e, size_t *off, char *dst, size_t max)
+size_t entry_read(entry_t *e, size_t *off, char *dst, size_t max)
 {
 	LOCK(&e->mu);
 	if (e->state == E_FAILED) {
@@ -201,13 +199,12 @@ ssize_t entry_read(entry_t *e, size_t *off, char *dst, size_t max)
 		UNLOCK(&e->mu);
 		return (ssize_t)n;
 	}
-	/* данных пока нет */
 	if (e->state == E_DONE) {
 		UNLOCK(&e->mu);
-		return 0; /* EOF */
+		return 0;
 	}
 	UNLOCK(&e->mu);
-	return 0; /* ждать */
+	return 0;
 }
 
 void entry_wait(entry_t *e)

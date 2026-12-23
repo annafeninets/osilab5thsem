@@ -71,13 +71,12 @@ static const char *next_line(const char *p, const char *end, size_t *len)
 	return nl + 1;
 }
 
-/* authority → host + port */
 static int parse_authority(const char *a, size_t n, char **host, char port[8])
 {
 	const char *hs = a, *he, *ps = NULL;
 	if (n == 0)
 		return -1;
-	if (a[0] == '[') { /* IPv6 */
+	if (a[0] == '[') {
 		const char *rb = memchr(a, ']', n);
 		if (!rb)
 			return -1;
@@ -124,7 +123,6 @@ int http_parse_request(const char *buf, size_t len, request_t *r, const char **w
 	const char *p = buf;
 	size_t ll;
 
-	/* request-line */
 	p = next_line(p, end, &ll);
 	if (!p || ll == 0) {
 		*why = "missing request line";
@@ -153,7 +151,6 @@ int http_parse_request(const char *buf, size_t len, request_t *r, const char **w
 	const char *uri = sp1 + 1;
 	size_t ulen = (size_t)(sp2 - uri);
 
-	/* path: absolute-form или origin-form */
 	char *host = NULL;
 	char port[8] = "80";
 	const char *path_start;
@@ -185,14 +182,13 @@ int http_parse_request(const char *buf, size_t len, request_t *r, const char **w
 		return -2;
 	}
 
-	/* заголовки — ищем Host */
 	while (p < end) {
 		const char *lp = p;
 		p = next_line(p, end, &ll);
 		if (!p)
 			break;
 		if (ll == 0)
-			break; /* пустая строка — конец заголовков */
+			break;
 		if (ll >= 5 && strncasecmp(lp, "Host:", 5) == 0) {
 			const char *v = lp + 5;
 			size_t vl = ll - 5;
@@ -220,7 +216,6 @@ int http_parse_request(const char *buf, size_t len, request_t *r, const char **w
 	r->host = host;
 	memcpy(r->port, port, sizeof(r->port));
 
-	/* ключ кэша: host:port/path */
 	size_t klen = strlen(host) + 1 + strlen(port) + strlen(r->path) + 1;
 	r->key = xmalloc(klen);
 	snprintf(r->key, klen, "%s:%s%s", host, port, r->path);
@@ -229,7 +224,6 @@ int http_parse_request(const char *buf, size_t len, request_t *r, const char **w
 
 char *http_build_upstream(const request_t *r, size_t *len)
 {
-	/* HTTP/1.0, Connection: close — проще всего для одного запроса */
 	char *req = NULL;
 	int n = asprintf(&req,
 	                 "%s %s HTTP/1.0\r\n"
@@ -260,7 +254,6 @@ int http_parse_response(const char *buf, size_t len, response_t *r, const char *
 		*why = "short status line";
 		return -1;
 	}
-	/* HTTP/1.x NNN */
 	if (ll < 12 || strncmp(buf, "HTTP/1.", 7) != 0) {
 		*why = "not HTTP/1.x";
 		return -1;

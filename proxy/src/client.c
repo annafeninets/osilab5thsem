@@ -3,7 +3,6 @@
 #include "http.h"
 #include <sys/socket.h>
 
-/* объявлено в fetcher.c */
 int start_fetcher(cache_t *cache, entry_t *e,
                   const char *host, const char *port,
                   char *req, size_t req_len);
@@ -25,7 +24,7 @@ static int read_request(int fd, char *buf, size_t cap, size_t *out_len)
 	size_t len = 0;
 	for (;;) {
 		if (len == cap)
-			return -1; /* слишком большой */
+			return -1;
 		ssize_t n = recv(fd, buf + len, cap - len, 0);
 		if (n > 0) {
 			size_t from = len >= 3 ? len - 3 : 0;
@@ -84,7 +83,6 @@ void *client_main(void *arg)
 		return NULL;
 	}
 
-	/* по заданию кэшируем; для простоты поддерживаем только GET */
 	if (!req.is_get) {
 		send_error(fd, 501, "only GET is supported");
 		request_free(&req);
@@ -111,9 +109,7 @@ void *client_main(void *arg)
 			close(fd);
 			return NULL;
 		}
-		/* ownership of up передаётся в fetcher */
 		if (start_fetcher(cache, e, req.host, req.port, up, up_len) != 0) {
-			/* start_fetcher уже сделал fail + release своего ref */
 			entry_release(cache, e);
 			request_free(&req);
 			close(fd);
@@ -121,7 +117,6 @@ void *client_main(void *arg)
 		}
 	}
 
-	/* ждём заголовки и отдаём клиенту */
 	const char *head = NULL;
 	size_t head_len = 0;
 	int err_st = 0;
@@ -137,10 +132,6 @@ void *client_main(void *arg)
 	if (send_all(fd, head, head_len) != 0)
 		goto out;
 
-	/*
-	 * Streaming тела: отдаём данные сразу, как только они появляются в кэше.
-	 * Чтение off/len/state — под e->mu, чтобы не пропустить signal от fetcher.
-	 */
 	size_t off = 0;
 	char buf[IO_BUF];
 	for (;;) {
@@ -160,7 +151,6 @@ void *client_main(void *arg)
 			memcpy(buf, e->data + off, n);
 			off += n;
 		} else {
-			/* off >= len и состояние не BODY → DONE */
 			done = 1;
 		}
 		UNLOCK(&e->mu);

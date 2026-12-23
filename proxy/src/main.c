@@ -7,7 +7,6 @@
 #include <arpa/inet.h>
 #include <getopt.h>
 
-/* из client.c */
 int start_client(cache_t *cache, int fd);
 
 static volatile sig_atomic_t stop_flag = 0;
@@ -106,7 +105,6 @@ int main(int argc, char **argv)
 			break;
 		}
 		if (start_client(cache, fd) != 0) {
-			/* не смогли создать поток — отвечаем 503 и закрываем */
 			char buf[256];
 			size_t n = http_build_error(buf, sizeof(buf), 503, "too many connections");
 			(void)send(fd, buf, n, MSG_NOSIGNAL);
@@ -115,8 +113,6 @@ int main(int argc, char **argv)
 	}
 
 	close(lfd);
-	/* даём потокам немного времени завершиться; в учебной версии
-	   полноценный graceful shutdown не обязателен */
 	sleep(1);
 	cache_destroy(cache);
 	return 0;
