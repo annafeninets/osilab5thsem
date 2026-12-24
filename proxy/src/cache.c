@@ -183,7 +183,7 @@ int entry_wait_headers(entry_t *e, const char **head, size_t *hl,
 	return 0;
 }
 
-size_t entry_read(entry_t *e, size_t *off, char *dst, size_t max)
+/*size_t entry_read(entry_t *e, size_t *off, char *dst, size_t max)
 {
 	LOCK(&e->mu);
 	if (e->state == E_FAILED) {
@@ -205,11 +205,11 @@ size_t entry_read(entry_t *e, size_t *off, char *dst, size_t max)
 	}
 	UNLOCK(&e->mu);
 	return 0;
-}
+}*/
 
-void entry_wait(entry_t *e)
+/*void entry_wait(entry_t *e)
 {
 	LOCK(&e->mu);
 	CHK(pthread_cond_wait(&e->cv, &e->mu));
 	UNLOCK(&e->mu);
-}
+}*/
