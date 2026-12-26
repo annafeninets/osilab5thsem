@@ -22,8 +22,14 @@ static void send_error(int fd, int status, const char *msg)
 static int read_request(int fd, char *buf, size_t cap, size_t *out_len)
 {
 	size_t len = 0;
+	struct timespec started;
+	clock_gettime(CLOCK_MONOTONIC, &started);
 	for (;;) {
 		if (atomic_load(&g_stop))
+			return -1;
+		struct timespec now;
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		if (now.tv_sec - started.tv_sec >= 10)
 			return -1;
 		if (len == cap)
 			return -1;

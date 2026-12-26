@@ -18,7 +18,6 @@
 
 #define HDR_MAX        16384
 #define IO_BUF         65536
-#define BLOCK_SIZE     65536
 #define DEFAULT_PORT   80
 #define DEFAULT_CACHE_MB 64
 #define LISTEN_BACKLOG 128

@@ -53,22 +53,32 @@ int wait_for_threads(int timeout_sec)
 
 typedef struct {
 	sigset_t signals;
-	int server_fd;
+	cache_t *cache;
 } SignalThreadArgs;
 
 static void *signal_thread(void *arg)
 {
-	SignalThreadArgs *args = arg;
-	int sig = 0;
-	int err = sigwait(&args->signals, &sig);
-	if (err != 0)
-		fprintf(stderr, "sigwait: %s\n", strerror(err));
-
-	fprintf(stderr, "\nreceived signal %d, initiating graceful shutdown...\n", sig);
-	atomic_store(&g_stop, 1);
-	if (shutdown(args->server_fd, SHUT_RDWR) == -1)
-		fprintf(stderr, "shutdown listen socket: %s\n", strerror(errno));
-	return NULL;
+    SignalThreadArgs *args = arg;
+    int sig = 0;
+    int stopping = 0;
+    for (;;) {
+        int err = sigwait(&args->signals, &sig);
+        if (err != 0) {
+            fprintf(stderr, "sigwait: %s\n", strerror(err));
+            continue;
+        }
+        if (sig == SIGUSR1)
+            break;
+        if (stopping) {
+            fprintf(stderr, "second termination signal %d: forcing process exit\n", sig);
+            _exit(128 + sig);
+        }
+        stopping = 1;
+        fprintf(stderr, "\nreceived signal %d, initiating shutdown; send it again to force exit\n", sig);
+        atomic_store(&g_stop, 1);
+        cache_shutdown(args->cache);
+    }
+    return NULL;
 }
 
 static void usage(const char *prog)
@@ -94,16 +104,22 @@ int main(int argc, char **argv)
 	int o;
 	while ((o = getopt_long(argc, argv, "p:c:h", lo, NULL)) != -1) {
 		switch (o) {
-		case 'p':
-			port = atoi(optarg);
-			if (port < 1 || port > 65535) {
+		case 'p': {
+			char *end = NULL;
+			errno = 0;
+			long v = strtol(optarg, &end, 10);
+			if (errno || end == optarg || *end != '\0' || v < 1 || v > 65535) {
 				fprintf(stderr, "invalid port\n");
 				return 2;
 			}
+			port = (int)v;
 			break;
+		}
 		case 'c': {
-			long v = atol(optarg);
-			if (v < 1) {
+			char *end = NULL;
+			errno = 0;
+			unsigned long long v = strtoull(optarg, &end, 10);
+			if (errno || end == optarg || *end != '\0' || v == 0 || v > SIZE_MAX / MIB) {
 				fprintf(stderr, "invalid cache size\n");
 				return 2;
 			}
@@ -123,6 +139,7 @@ int main(int argc, char **argv)
 	sigemptyset(&signal_args.signals);
 	sigaddset(&signal_args.signals, SIGINT);
 	sigaddset(&signal_args.signals, SIGTERM);
+	sigaddset(&signal_args.signals, SIGUSR1);
 	int err = pthread_sigmask(SIG_BLOCK, &signal_args.signals, NULL);
 	if (err != 0) {
 		fprintf(stderr, "pthread_sigmask: %s\n", strerror(err));
@@ -179,7 +196,7 @@ int main(int argc, char **argv)
 		return 1;
 	}
 
-	signal_args.server_fd = lfd;
+	signal_args.cache = cache;
 	pthread_t signal_tid;
 	err = pthread_create(&signal_tid, NULL, signal_thread, &signal_args);
 	if (err != 0) {
@@ -193,29 +210,40 @@ int main(int argc, char **argv)
 
 	fprintf(stderr, "proxy listening on port %d, cache %zu MiB\n", port, cache_mb);
 
-	while (!atomic_load(&g_stop)) {
-		struct sockaddr_in cli;
-		socklen_t cl = sizeof(cli);
-		int fd = accept(lfd, (struct sockaddr *)&cli, &cl);
-		if (fd < 0) {
-			if (errno == EINTR || atomic_load(&g_stop))
-				continue;
-			if (errno == EMFILE || errno == ENFILE) {
-				(void)poll(NULL, 0, 250);
-				continue;
-			}
-			perror("accept");
-			break;
-		}
-		if (start_client(cache, fd) != 0) {
-			char buf[256];
-			size_t n = http_build_error(buf, sizeof(buf), 503, "too many connections");
-			(void)send(fd, buf, n, MSG_NOSIGNAL);
-			close(fd);
-		}
-	}
+    while (!atomic_load(&g_stop)) {
+        struct pollfd pfd = { .fd = lfd, .events = POLLIN };
+        int ready = poll(&pfd, 1, 250);
+        if (ready < 0) {
+            if (errno == EINTR) continue;
+            perror("poll(listener)");
+            break;
+        }
+        if (ready == 0) continue;
+        if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) {
+            if (!atomic_load(&g_stop)) fprintf(stderr, "listener poll error\n");
+            break;
+        }
+        if (!(pfd.revents & POLLIN)) continue;
+        struct sockaddr_in cli;
+        socklen_t cl = sizeof(cli);
+        int fd = accept(lfd, (struct sockaddr *)&cli, &cl);
+        if (fd < 0) {
+            if (errno == EINTR || atomic_load(&g_stop)) continue;
+            if (errno == EMFILE || errno == ENFILE) {
+                (void)poll(NULL, 0, 250);
+                continue;
+            }
+            perror("accept");
+            break;
+        }
+        if (start_client(cache, fd) != 0) {
+            char buf[256];
+            size_t n = http_build_error(buf, sizeof(buf), 503, "too many connections");
+            (void)send(fd, buf, n, MSG_NOSIGNAL);
+            close(fd);
+        }
+    }
 
-	pthread_join(signal_tid, NULL);
 	close(lfd);
 
 	fprintf(stderr, "shutting down cache and waiting for workers...\n");
@@ -227,6 +255,8 @@ int main(int argc, char **argv)
 		return 1;
 	}
 
+	pthread_kill(signal_tid, SIGUSR1);
+	pthread_join(signal_tid, NULL);
 	cache_destroy(cache);
 	fprintf(stderr, "proxy stopped cleanly\n");
 	return 0;

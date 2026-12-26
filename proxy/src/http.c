@@ -375,6 +375,7 @@ int http_parse_response(const char *buf, size_t len, response_t *r, const char *
 	}
 	memcpy(r->head + out, "Connection: close\r\n\r\n", 21);
 	out += 21;
+	r->head[out] = '\0';
 	r->head_len = out;
 	return 0;
 }
