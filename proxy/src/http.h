@@ -17,6 +17,7 @@ typedef struct {
 	char  *head;
 	size_t head_len;
 	int    has_cl;
+	int    chunked;
 	unsigned long long cl;
 } response_t;
 

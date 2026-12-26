@@ -23,6 +23,8 @@ static int read_request(int fd, char *buf, size_t cap, size_t *out_len)
 {
 	size_t len = 0;
 	for (;;) {
+		if (atomic_load(&g_stop))
+			return -1;
 		if (len == cap)
 			return -1;
 		ssize_t n = recv(fd, buf + len, cap - len, 0);
@@ -37,40 +39,28 @@ static int read_request(int fd, char *buf, size_t cap, size_t *out_len)
 		}
 		if (n == 0)
 			return -1;
-		if (errno == EINTR)
+		if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)
 			continue;
 		return -1;
 	}
 }
 
-static int send_all(int fd, const char *buf, size_t len)
-{
-	size_t off = 0;
-	while (off < len) {
-		ssize_t n = send(fd, buf + off, len - off, MSG_NOSIGNAL);
-		if (n > 0) {
-			off += (size_t)n;
-			continue;
-		}
-		if (n < 0 && errno == EINTR)
-			continue;
-		return -1;
-	}
-	return 0;
-}
-
-void *client_main(void *arg)
+static void *client_main(void *arg)
 {
 	client_arg_t *ca = arg;
 	int fd = ca->fd;
 	cache_t *cache = ca->cache;
 	free(ca);
+	struct timeval tv = { .tv_sec = 1, .tv_usec = 0 };
+	(void)setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+	(void)setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
 
 	char reqbuf[HDR_MAX];
 	size_t reqlen = 0;
 	if (read_request(fd, reqbuf, sizeof(reqbuf), &reqlen) != 0) {
 		send_error(fd, 400, "cannot read request");
 		close(fd);
+		thread_finished();
 		return NULL;
 	}
 
@@ -80,6 +70,7 @@ void *client_main(void *arg)
 	if (pr != 0) {
 		send_error(fd, pr == -2 ? 500 : 400, why);
 		close(fd);
+		thread_finished();
 		return NULL;
 	}
 
@@ -87,15 +78,17 @@ void *client_main(void *arg)
 		send_error(fd, 501, "only GET is supported");
 		request_free(&req);
 		close(fd);
+		thread_finished();
 		return NULL;
 	}
 
 	int created = 0;
 	entry_t *e = cache_acquire(cache, req.key, &created);
 	if (!e) {
-		send_error(fd, 500, "out of memory");
+		send_error(fd, 503, "shutting down or out of memory");
 		request_free(&req);
 		close(fd);
+		thread_finished();
 		return NULL;
 	}
 
@@ -103,68 +96,30 @@ void *client_main(void *arg)
 		size_t up_len = 0;
 		char *up = http_build_upstream(&req, &up_len);
 		if (!up) {
-			entry_fail(e, 500, "out of memory");
+			entry_finish(cache, e, E_FAILED);
 			entry_release(cache, e);
+			send_error(fd, 500, "out of memory");
 			request_free(&req);
 			close(fd);
+			thread_finished();
 			return NULL;
 		}
 		if (start_fetcher(cache, e, req.host, req.port, up, up_len) != 0) {
 			entry_release(cache, e);
+			send_error(fd, 500, "cannot start fetcher");
 			request_free(&req);
 			close(fd);
+			thread_finished();
 			return NULL;
 		}
 	}
 
-	const char *head = NULL;
-	size_t head_len = 0;
-	int err_st = 0;
-	const char *err_msg = NULL;
-	if (entry_wait_headers(e, &head, &head_len, &err_st, &err_msg) != 0) {
-		send_error(fd, err_st ? err_st : 502, err_msg ? err_msg : "upstream error");
-		entry_release(cache, e);
-		request_free(&req);
-		close(fd);
-		return NULL;
-	}
+	(void)entry_stream_to_fd(e, fd);
 
-	if (send_all(fd, head, head_len) != 0)
-		goto out;
-
-	size_t off = 0;
-	char buf[IO_BUF];
-	for (;;) {
-		size_t n = 0;
-		int done = 0, failed = 0;
-
-		LOCK(&e->mu);
-		while (off >= e->len && e->state == E_BODY)
-			CHK(pthread_cond_wait(&e->cv, &e->mu));
-
-		if (e->state == E_FAILED) {
-			failed = 1;
-		} else if (off < e->len) {
-			n = e->len - off;
-			if (n > sizeof(buf))
-				n = sizeof(buf);
-			memcpy(buf, e->data + off, n);
-			off += n;
-		} else {
-			done = 1;
-		}
-		UNLOCK(&e->mu);
-
-		if (failed || done)
-			break;
-		if (n > 0 && send_all(fd, buf, n) != 0)
-			break;
-	}
-
-out:
 	entry_release(cache, e);
 	request_free(&req);
 	close(fd);
+	thread_finished();
 	return NULL;
 }
 
@@ -174,9 +129,11 @@ int start_client(cache_t *cache, int fd)
 	ca->fd = fd;
 	ca->cache = cache;
 
+	thread_started();
 	pthread_t tid;
 	int rc = pthread_create(&tid, NULL, client_main, ca);
 	if (rc != 0) {
+		thread_finished();
 		free(ca);
 		return -1;
 	}

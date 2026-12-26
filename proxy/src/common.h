@@ -12,11 +12,18 @@
 #include <errno.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <stdatomic.h>
+#include <time.h>
+#include <signal.h>
 
-#define HDR_MAX       16384
-#define IO_BUF        65536
-#define DEFAULT_PORT  8080
+#define HDR_MAX        16384
+#define IO_BUF         65536
+#define BLOCK_SIZE     65536
+#define DEFAULT_PORT   80
+#define DEFAULT_CACHE_MB 64
 #define LISTEN_BACKLOG 128
+#define SHUTDOWN_TIMEOUT_SEC 15
+#define MIB            (1024ULL * 1024ULL)
 
 #define CHK(call) do { \
 	int e_ = (call); \
@@ -47,5 +54,11 @@ static inline char *xstrdup(const char *s)
 	memcpy(p, s, n);
 	return p;
 }
+
+extern atomic_int g_stop;
+
+void thread_started(void);
+void thread_finished(void);
+int  wait_for_threads(int timeout_sec);
 
 #endif

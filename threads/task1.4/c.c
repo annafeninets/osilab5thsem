@@ -21,7 +21,8 @@ void *mythread(void *args){
 		printf("%s\n", hello_str);
 		sleep(1);
 	}
-	pthread_cleanup_pop(1);
+	pthread_cleanup_pop(0);
+    return NULL;
 }
 
 int main(){

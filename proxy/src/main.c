@@ -1,41 +1,98 @@
 #include "common.h"
 #include "cache.h"
 #include "http.h"
-#include <signal.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <getopt.h>
+#include <poll.h>
 
 int start_client(cache_t *cache, int fd);
 
-static volatile sig_atomic_t stop_flag = 0;
+atomic_int g_stop = 0;
 
-static void on_signal(int sig)
+static pthread_mutex_t thread_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t  all_done = PTHREAD_COND_INITIALIZER;
+static int total_active_threads = 0;
+
+void thread_started(void)
 {
-	(void)sig;
-	stop_flag = 1;
+	LOCK(&thread_lock);
+	total_active_threads++;
+	UNLOCK(&thread_lock);
+}
+
+void thread_finished(void)
+{
+	LOCK(&thread_lock);
+	total_active_threads--;
+	if (total_active_threads == 0)
+		CHK(pthread_cond_signal(&all_done));
+	UNLOCK(&thread_lock);
+}
+
+int wait_for_threads(int timeout_sec)
+{
+	LOCK(&thread_lock);
+	struct timespec ts;
+	clock_gettime(CLOCK_REALTIME, &ts);
+	ts.tv_sec += timeout_sec;
+
+	while (total_active_threads > 0) {
+		int err = pthread_cond_timedwait(&all_done, &thread_lock, &ts);
+		if (err != 0 && total_active_threads > 0) {
+			fprintf(stderr, "threads did not finish in time (%d still active): %s\n",
+			        total_active_threads, strerror(err));
+			UNLOCK(&thread_lock);
+			return -1;
+		}
+	}
+	UNLOCK(&thread_lock);
+	return 0;
+}
+
+typedef struct {
+	sigset_t signals;
+	int server_fd;
+} SignalThreadArgs;
+
+static void *signal_thread(void *arg)
+{
+	SignalThreadArgs *args = arg;
+	int sig = 0;
+	int err = sigwait(&args->signals, &sig);
+	if (err != 0)
+		fprintf(stderr, "sigwait: %s\n", strerror(err));
+
+	fprintf(stderr, "\nreceived signal %d, initiating graceful shutdown...\n", sig);
+	atomic_store(&g_stop, 1);
+	if (shutdown(args->server_fd, SHUT_RDWR) == -1)
+		fprintf(stderr, "shutdown listen socket: %s\n", strerror(errno));
+	return NULL;
 }
 
 static void usage(const char *prog)
 {
-	printf("Usage: %s [-p port]\n"
-	       "  -p, --port N   listen port (default %d)\n"
+	printf("Usage: %s [-p port] [-c cache_mb]\n"
+	       "  -p, --port N       listen port (default %d)\n"
+	       "  -c, --cache-mb N   cache size in MiB (default %d)\n"
 	       "  -h, --help\n",
-	       prog, DEFAULT_PORT);
+	       prog, DEFAULT_PORT, DEFAULT_CACHE_MB);
 }
 
 int main(int argc, char **argv)
 {
 	int port = DEFAULT_PORT;
+	size_t cache_mb = DEFAULT_CACHE_MB;
 
 	static const struct option lo[] = {
-		{"port", required_argument, 0, 'p'},
-		{"help", no_argument,       0, 'h'},
+		{"port",     required_argument, 0, 'p'},
+		{"cache-mb", required_argument, 0, 'c'},
+		{"help",     no_argument,       0, 'h'},
 		{0, 0, 0, 0}
 	};
 	int o;
-	while ((o = getopt_long(argc, argv, "p:h", lo, NULL)) != -1) {
+	while ((o = getopt_long(argc, argv, "p:c:h", lo, NULL)) != -1) {
 		switch (o) {
 		case 'p':
 			port = atoi(optarg);
@@ -44,6 +101,15 @@ int main(int argc, char **argv)
 				return 2;
 			}
 			break;
+		case 'c': {
+			long v = atol(optarg);
+			if (v < 1) {
+				fprintf(stderr, "invalid cache size\n");
+				return 2;
+			}
+			cache_mb = (size_t)v;
+			break;
+		}
 		case 'h':
 			usage(argv[0]);
 			return 0;
@@ -53,19 +119,36 @@ int main(int argc, char **argv)
 		}
 	}
 
+	SignalThreadArgs signal_args;
+	sigemptyset(&signal_args.signals);
+	sigaddset(&signal_args.signals, SIGINT);
+	sigaddset(&signal_args.signals, SIGTERM);
+	int err = pthread_sigmask(SIG_BLOCK, &signal_args.signals, NULL);
+	if (err != 0) {
+		fprintf(stderr, "pthread_sigmask: %s\n", strerror(err));
+		return 1;
+	}
 	signal(SIGPIPE, SIG_IGN);
-	signal(SIGINT, on_signal);
-	signal(SIGTERM, on_signal);
 
-	cache_t *cache = cache_create();
+	cache_t *cache = cache_create(cache_mb * MIB);
 	if (!cache) {
 		fprintf(stderr, "cannot create cache\n");
+		return 1;
+	}
+
+	pthread_t gc_tid;
+	err = pthread_create(&gc_tid, NULL, gc_thread, cache);
+	if (err != 0) {
+		fprintf(stderr, "pthread_create(gc): %s\n", strerror(err));
+		cache_destroy(cache);
 		return 1;
 	}
 
 	int lfd = socket(AF_INET, SOCK_STREAM, 0);
 	if (lfd < 0) {
 		perror("socket");
+		cache_shutdown(cache);
+		pthread_join(gc_tid, NULL);
 		cache_destroy(cache);
 		return 1;
 	}
@@ -82,25 +165,45 @@ int main(int argc, char **argv)
 	if (bind(lfd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
 		perror("bind");
 		close(lfd);
+		cache_shutdown(cache);
+		pthread_join(gc_tid, NULL);
 		cache_destroy(cache);
 		return 1;
 	}
 	if (listen(lfd, LISTEN_BACKLOG) < 0) {
 		perror("listen");
 		close(lfd);
+		cache_shutdown(cache);
+		pthread_join(gc_tid, NULL);
 		cache_destroy(cache);
 		return 1;
 	}
 
-	fprintf(stderr, "proxy listening on port %d\n", port);
+	signal_args.server_fd = lfd;
+	pthread_t signal_tid;
+	err = pthread_create(&signal_tid, NULL, signal_thread, &signal_args);
+	if (err != 0) {
+		fprintf(stderr, "pthread_create(signal): %s\n", strerror(err));
+		close(lfd);
+		cache_shutdown(cache);
+		pthread_join(gc_tid, NULL);
+		cache_destroy(cache);
+		return 1;
+	}
 
-	while (!stop_flag) {
+	fprintf(stderr, "proxy listening on port %d, cache %zu MiB\n", port, cache_mb);
+
+	while (!atomic_load(&g_stop)) {
 		struct sockaddr_in cli;
 		socklen_t cl = sizeof(cli);
 		int fd = accept(lfd, (struct sockaddr *)&cli, &cl);
 		if (fd < 0) {
-			if (errno == EINTR)
+			if (errno == EINTR || atomic_load(&g_stop))
 				continue;
+			if (errno == EMFILE || errno == ENFILE) {
+				(void)poll(NULL, 0, 250);
+				continue;
+			}
 			perror("accept");
 			break;
 		}
@@ -112,8 +215,19 @@ int main(int argc, char **argv)
 		}
 	}
 
+	pthread_join(signal_tid, NULL);
 	close(lfd);
-	sleep(1);
+
+	fprintf(stderr, "shutting down cache and waiting for workers...\n");
+	cache_shutdown(cache);
+	pthread_join(gc_tid, NULL);
+
+	if (wait_for_threads(SHUTDOWN_TIMEOUT_SEC) != 0) {
+		fprintf(stderr, "shutdown incomplete; cache memory is intentionally not freed\n");
+		return 1;
+	}
+
 	cache_destroy(cache);
+	fprintf(stderr, "proxy stopped cleanly\n");
 	return 0;
 }
