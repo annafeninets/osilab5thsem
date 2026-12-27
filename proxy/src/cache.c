@@ -3,20 +3,24 @@
 #include <sys/socket.h>
 #include <poll.h>
 
-#define NBUCKETS 4096
+#define CACHE_BUCKET_COUNT 4096
 #define SPACE_WAIT_TIMEOUT_SEC 3
-#define STREAM_WAIT_MS 200
+#define STREAM_WAIT_INTERVAL_MS 200
+
+typedef struct space_waiter {
+    size_t bytes_needed;
+    struct space_waiter *next;
+} space_waiter_t;
 
 struct cache {
     pthread_mutex_t mu;
-    entry_t *buckets[NBUCKETS];
+    entry_t *buckets[CACHE_BUCKET_COUNT];
     entry_t *lru_head;
     entry_t *lru_tail;
     size_t current_size;
     size_t max_size;
-    size_t gc_required;
     int gc_requested;
-    size_t space_waiter_count;
+    space_waiter_t *space_waiters;
     atomic_int shutting_down;
     pthread_cond_t space_available;
     pthread_cond_t gc_needed;
@@ -29,7 +33,7 @@ static unsigned hash_key(const char *s)
         h ^= (unsigned char)*s;
         h *= 16777619u;
     }
-    return h % NBUCKETS;
+    return h % CACHE_BUCKET_COUNT;
 }
 
 static void lru_remove_locked(cache_t *c, entry_t *e)
@@ -140,9 +144,9 @@ void cache_shutdown(cache_t *c)
 void cache_destroy(cache_t *c)
 {
     if (!c) return;
-    entry_t *detached[NBUCKETS];
+    entry_t *detached[CACHE_BUCKET_COUNT];
     pthread_mutex_lock(&c->mu);
-    for (size_t i = 0; i < NBUCKETS; ++i) {
+    for (size_t i = 0; i < CACHE_BUCKET_COUNT; ++i) {
         detached[i] = c->buckets[i];
         c->buckets[i] = NULL;
     }
@@ -150,7 +154,7 @@ void cache_destroy(cache_t *c)
     c->current_size = 0;
     pthread_mutex_unlock(&c->mu);
 
-    for (size_t i = 0; i < NBUCKETS; ++i) {
+    for (size_t i = 0; i < CACHE_BUCKET_COUNT; ++i) {
         entry_t *e = detached[i];
         while (e) {
             entry_t *next = e->hnext;
@@ -237,11 +241,29 @@ entry_t *cache_acquire(cache_t *c, const char *key, int *created)
     return candidate;
 }
 
-static void reset_gc_demand_locked(cache_t *c)
+static size_t smallest_space_request_locked(const cache_t *c)
 {
-    c->gc_required = 0;
-    c->gc_requested = 0;
+    size_t smallest = SIZE_MAX;
+    for (const space_waiter_t *w = c->space_waiters; w; w = w->next) {
+        if (w->bytes_needed < smallest)
+            smallest = w->bytes_needed;
+    }
+    return smallest;
+}
+
+static void remove_space_waiter_locked(cache_t *c, space_waiter_t *waiter)
+{
+    space_waiter_t **link = &c->space_waiters;
+    while (*link && *link != waiter)
+        link = &(*link)->next;
+    if (*link == waiter)
+        *link = waiter->next;
+    waiter->next = NULL;
+
+    c->gc_requested = (c->space_waiters != NULL);
     pthread_cond_broadcast(&c->space_available);
+    if (c->gc_requested)
+        pthread_cond_signal(&c->gc_needed);
 }
 
 static int reserve_space(cache_t *c, entry_t *e, size_t n)
@@ -249,56 +271,62 @@ static int reserve_space(cache_t *c, entry_t *e, size_t n)
     pthread_mutex_lock(&c->mu);
     if (n > c->max_size) {
         pthread_mutex_unlock(&c->mu);
-        fprintf(stderr, "response exceeds cache limit (%zu bytes): %s\n", c->max_size, e->key);
+        fprintf(stderr, "response chunk exceeds cache limit (%zu bytes): %s\n", c->max_size, e->key);
+        errno = EFBIG;
         return -1;
+    }
+
+    if (n <= c->max_size - c->current_size) {
+        c->current_size += n;
+        pthread_mutex_unlock(&c->mu);
+        return 0;
     }
 
     struct timespec deadline;
-    clock_gettime(CLOCK_REALTIME, &deadline);
-    deadline.tv_sec += SPACE_WAIT_TIMEOUT_SEC;
-    int registered = 0;
-
-    while (n > c->max_size - c->current_size &&
-           !atomic_load(&c->shutting_down)) {
-        if (!registered) {
-            c->space_waiter_count++;
-            registered = 1;
-        }
-        if (n > c->gc_required) c->gc_required = n;
-        c->gc_requested = 1;
-        pthread_cond_signal(&c->gc_needed);
-        int err = pthread_cond_timedwait(&c->space_available, &c->mu, &deadline);
-        if (err == ETIMEDOUT && n > c->max_size - c->current_size) {
-            if (registered) {
-                c->space_waiter_count--;
-                reset_gc_demand_locked(c);
-            }
-            pthread_mutex_unlock(&c->mu);
-            fprintf(stderr, "cache is full and no completed idle entry can be evicted: %s\n", e->key);
-            return -1;
-        }
-        if (err != 0 && err != EINTR) {
-            if (registered) {
-                c->space_waiter_count--;
-                reset_gc_demand_locked(c);
-            }
-            pthread_mutex_unlock(&c->mu);
-            return -1;
-        }
-    }
-    if (registered) {
-        c->space_waiter_count--;
-        reset_gc_demand_locked(c);
-    }
-    if (atomic_load(&c->shutting_down)) {
+    if (clock_gettime(CLOCK_REALTIME, &deadline) != 0) {
+        int saved_errno = errno;
         pthread_mutex_unlock(&c->mu);
+        errno = saved_errno;
         return -1;
     }
-    c->current_size += n;
-    pthread_mutex_unlock(&c->mu);
-    return 0;
-}
+    deadline.tv_sec += SPACE_WAIT_TIMEOUT_SEC;
 
+    space_waiter_t waiter = { .bytes_needed = n, .next = c->space_waiters };
+    c->space_waiters = &waiter;
+    c->gc_requested = 1;
+    pthread_cond_signal(&c->gc_needed);
+
+    for (;;) {
+        if (atomic_load(&c->shutting_down)) {
+            remove_space_waiter_locked(c, &waiter);
+            pthread_mutex_unlock(&c->mu);
+            errno = ECANCELED;
+            return -1;
+        }
+
+        if (n <= c->max_size - c->current_size) {
+            remove_space_waiter_locked(c, &waiter);
+            c->current_size += n;
+            pthread_mutex_unlock(&c->mu);
+            return 0;
+        }
+
+        int err = pthread_cond_timedwait(&c->space_available, &c->mu, &deadline);
+        if (err == ETIMEDOUT && n > c->max_size - c->current_size) {
+            remove_space_waiter_locked(c, &waiter);
+            pthread_mutex_unlock(&c->mu);
+            fprintf(stderr, "cache is full and no completed idle entry can be evicted: %s\n", e->key);
+            errno = ETIMEDOUT;
+            return -1;
+        }
+        if (err != 0 && err != ETIMEDOUT) {
+            remove_space_waiter_locked(c, &waiter);
+            pthread_mutex_unlock(&c->mu);
+            errno = err;
+            return -1;
+        }
+    }
+}
 
 int entry_append(cache_t *c, entry_t *e, const char *buf, size_t n)
 {
@@ -326,13 +354,23 @@ int entry_append(cache_t *c, entry_t *e, const char *buf, size_t n)
 
             size_t cap = n - off;
             if (cap > CACHE_BLOCK_SIZE) cap = CACHE_BLOCK_SIZE;
-            prealloc = malloc(sizeof(*prealloc) + cap);
+            size_t allocation_size = sizeof(*prealloc) + cap;
+            prealloc = malloc(allocation_size);
             if (!prealloc) {
+                int alloc_errno = errno ? errno : ENOMEM;
                 pthread_mutex_lock(&c->mu);
                 e->total_size += off;
                 c->current_size -= n - off;
                 pthread_cond_broadcast(&c->space_available);
+                if (c->space_waiters) {
+                    c->gc_requested = 1;
+                    pthread_cond_signal(&c->gc_needed);
+                }
                 pthread_mutex_unlock(&c->mu);
+                fprintf(stderr,
+                        "cache block allocation failed: key=%s requested=%zu bytes: %s\n",
+                        e->key, allocation_size, strerror(alloc_errno));
+                errno = alloc_errno;
                 return -1;
             }
             prealloc->next = NULL;
@@ -391,8 +429,10 @@ void entry_finish(cache_t *c, entry_t *e, estate_t final_state)
         else c->current_size = 0;
         pthread_cond_broadcast(&c->space_available);
     }
-    c->gc_requested = 1;
-    pthread_cond_signal(&c->gc_needed);
+    if (c->space_waiters) {
+        c->gc_requested = 1;
+        pthread_cond_signal(&c->gc_needed);
+    }
     pthread_mutex_unlock(&c->mu);
     if (destroy) entry_free(e);
 }
@@ -411,7 +451,7 @@ void entry_release(cache_t *c, entry_t *e)
         else c->current_size = 0;
         pthread_cond_broadcast(&c->space_available);
     }
-    if (e->readers == 0) {
+    if (e->readers == 0 && c->space_waiters) {
         c->gc_requested = 1;
         pthread_cond_signal(&c->gc_needed);
     }
@@ -419,17 +459,6 @@ void entry_release(cache_t *c, entry_t *e)
     if (destroy) entry_free(e);
 }
 
-static int send_all(int fd, const unsigned char *buf, size_t len)
-{
-    size_t off = 0;
-    while (off < len) {
-        ssize_t n = send(fd, buf + off, len - off, MSG_NOSIGNAL);
-        if (n > 0) { off += (size_t)n; continue; }
-        if (n < 0 && errno == EINTR) continue;
-        return -1;
-    }
-    return 0;
-}
 
 int entry_stream_to_fd(entry_t *e, int fd)
 {
@@ -438,6 +467,7 @@ int entry_stream_to_fd(entry_t *e, int fd)
     for (;;) {
         unsigned char tmp[IO_BUF];
         size_t n = 0;
+        const unsigned char *src = NULL;
         int done = 0;
         pthread_mutex_lock(&e->mu);
         if (!curr) curr = e->head;
@@ -449,23 +479,37 @@ int entry_stream_to_fd(entry_t *e, int fd)
         if (curr && block_off < curr->size) {
             n = curr->size - block_off;
             if (n > sizeof(tmp)) n = sizeof(tmp);
-            memcpy(tmp, curr->data + block_off, n);
+            src = curr->data + block_off;
             block_off += n;
         } else if (atomic_load(&e->state) == E_COMPLETE || atomic_load(&e->state) == E_NON_CACHEABLE) {
             done = 1;
         } else if (atomic_load(&e->state) == E_FAILED || atomic_load(&g_stop)) {
+            int stopped = atomic_load(&g_stop);
             pthread_mutex_unlock(&e->mu);
+            errno = stopped ? ECANCELED : EIO;
             return -1;
         } else {
             struct timespec ts;
-            clock_gettime(CLOCK_REALTIME, &ts);
-            ts.tv_nsec += STREAM_WAIT_MS * 1000000L;
+            if (clock_gettime(CLOCK_REALTIME, &ts) != 0) {
+                pthread_mutex_unlock(&e->mu);
+                return -1;
+            }
+            ts.tv_nsec += STREAM_WAIT_INTERVAL_MS * 1000000L;
             if (ts.tv_nsec >= 1000000000L) { ts.tv_sec++; ts.tv_nsec -= 1000000000L; }
-            (void)pthread_cond_timedwait(&e->cv, &e->mu, &ts);
+            int wait_err = pthread_cond_timedwait(&e->cv, &e->mu, &ts);
+            if (wait_err != 0 && wait_err != ETIMEDOUT) {
+                pthread_mutex_unlock(&e->mu);
+                errno = wait_err;
+                return -1;
+            }
         }
         pthread_mutex_unlock(&e->mu);
         if (done) return 0;
-        if (n && send_all(fd, tmp, n) != 0) return -1;
+        if (n) {
+          /* 11. Копирование и отправка выполняются после снятия блокировки, чтобы медленный клиент */
+            memcpy(tmp, src, n);
+            if (proxy_send_all(fd, tmp, n) != 0) return -1;
+        }
     }
 }
 
@@ -478,7 +522,8 @@ void *gc_thread(void *arg)
             pthread_cond_wait(&c->gc_needed, &c->mu);
         if (atomic_load(&c->shutting_down)) break;
 
-        while (c->gc_required > c->max_size - c->current_size) {
+        while (c->space_waiters &&
+               smallest_space_request_locked(c) > c->max_size - c->current_size) {
             entry_t *victim = c->lru_head;
             if (!victim) break;
             lru_remove_locked(c, victim);
@@ -491,8 +536,6 @@ void *gc_thread(void *arg)
             pthread_mutex_lock(&c->mu);
         }
         c->gc_requested = 0;
-        if (c->gc_required <= c->max_size - c->current_size)
-            c->gc_required = 0;
     }
     pthread_mutex_unlock(&c->mu);
     return NULL;

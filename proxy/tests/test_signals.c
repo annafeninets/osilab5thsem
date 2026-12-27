@@ -74,6 +74,8 @@ int main(void)
     const char *partial = "GET / HTTP/1.1\r\n";
     CHECK(send(client, partial, strlen(partial), 0) == (ssize_t)strlen(partial));
 
+    CHECK(kill(pid, SIGUSR1) == 0); /* unrelated SIGUSR1 must not stop signal handling */
+    (void)poll(NULL, 0, 50);
     CHECK(kill(pid, SIGTERM) == 0);
     char logbuf[4096];
     size_t used = 0;

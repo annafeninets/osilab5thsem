@@ -9,6 +9,8 @@ const char *http_reason(int s)
 	switch (s) {
 	case 200: return "OK";
 	case 400: return "Bad Request";
+	case 408: return "Request Timeout";
+	case 431: return "Request Header Fields Too Large";
 	case 500: return "Internal Server Error";
 	case 501: return "Not Implemented";
 	case 502: return "Bad Gateway";
@@ -96,7 +98,7 @@ static int parse_authority(const char *a, size_t n, char **host, char port[8])
 	}
 	if (he == hs)
 		return -1;
-	strcpy(port, "80");
+	snprintf(port, 8, "%d", DEFAULT_PORT);
 	if (ps) {
 		size_t pl = (size_t)(a + n - ps);
 		if (pl == 0 || pl > 5)
@@ -107,7 +109,7 @@ static int parse_authority(const char *a, size_t n, char **host, char port[8])
 				return -1;
 			v = v * 10 + (ps[i] - '0');
 		}
-		if (v < 1 || v > 65535)
+		if (v < 1 || v > TCP_PORT_MAX)
 			return -1;
 		memcpy(port, ps, pl);
 		port[pl] = 0;
@@ -162,7 +164,7 @@ int http_parse_request(const char *buf, size_t len, request_t *r, const char **w
 	}
 
 	char *host = NULL;
-	char port[8] = "80";
+	char port[8] = {0};
 	const char *path_start;
 	size_t path_len;
 
@@ -174,9 +176,11 @@ int http_parse_request(const char *buf, size_t len, request_t *r, const char **w
 		if (!slash || (query && query < slash))
 			slash = query;
 		size_t auth_len = slash ? (size_t)(slash - auth) : (size_t)(uri_end - auth);
-		if (parse_authority(auth, auth_len, &host, port) != 0) {
-			*why = "bad host in absolute URI";
-			return -1;
+		int authority_rc = parse_authority(auth, auth_len, &host, port);
+		if (authority_rc != 0) {
+			*why = authority_rc == -2 ? "out of memory while parsing authority" :
+			                              "bad host in absolute URI";
+			return authority_rc;
 		}
 		if (slash && *slash == '/') {
 			path_start = slash;
@@ -226,10 +230,12 @@ int http_parse_request(const char *buf, size_t len, request_t *r, const char **w
 			while (vl && isspace((unsigned char)v[vl - 1]))
 				vl--;
 			if (!host && vl > 0) {
-				if (parse_authority(v, vl, &host, port) != 0) {
-					*why = "bad Host header";
+				int authority_rc = parse_authority(v, vl, &host, port);
+				if (authority_rc != 0) {
+					*why = authority_rc == -2 ? "out of memory while parsing Host" :
+					                              "bad Host header";
 					request_free(r);
-					return -1;
+					return authority_rc;
 				}
 			}
 		}
@@ -242,27 +248,36 @@ int http_parse_request(const char *buf, size_t len, request_t *r, const char **w
 	}
 	r->host = host;
 	memcpy(r->port, port, sizeof(r->port));
-
-	size_t klen = strlen(host) + 1 + strlen(port) + strlen(r->path) + 1;
-	r->key = xmalloc(klen);
-	snprintf(r->key, klen, "%s:%s%s", host, port, r->path);
+	size_t klen = strlen(r->host) + 1 + strlen(r->port) + strlen(r->path) + 1;
+	r->key = malloc(klen);
+	if (!r->key) {
+		*why = "out of memory while building cache key";
+		request_free(r);
+		return -2;
+	}
+	snprintf(r->key, klen, "%s:%s%s", r->host, r->port, r->path);
 	return 0;
 }
-
+/* 8. Порт исходного запроса сохраняется при формировании
+ * upstream-запроса. Стандартный порт опускается в Host,
+ * нестандартный указывается явно.*/
 char *http_build_upstream(const request_t *r, size_t *len)
 {
 	char *req = NULL;
 	char *host_header = NULL;
 	int is_ipv6 = strchr(r->host, ':') != NULL;
+	char default_port[8];
+	snprintf(default_port, sizeof(default_port), "%d", DEFAULT_PORT);
+	int explicit_nondefault_port = strcmp(r->port, default_port) != 0;
 	if (is_ipv6) {
 		if (asprintf(&host_header, "[%s]%s%s", r->host,
-		             strcmp(r->port, "80") ? ":" : "",
-		             strcmp(r->port, "80") ? r->port : "") < 0)
+		             explicit_nondefault_port ? ":" : "",
+		             explicit_nondefault_port ? r->port : "") < 0)
 			return NULL;
 	} else {
 		if (asprintf(&host_header, "%s%s%s", r->host,
-		             strcmp(r->port, "80") ? ":" : "",
-		             strcmp(r->port, "80") ? r->port : "") < 0)
+		             explicit_nondefault_port ? ":" : "",
+		             explicit_nondefault_port ? r->port : "") < 0)
 			return NULL;
 	}
 	int n = asprintf(&req,

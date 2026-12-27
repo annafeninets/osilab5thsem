@@ -6,7 +6,7 @@
 #include <stdatomic.h>
 #include <stdint.h>
 
-#define CACHE_BLOCK_SIZE 65536
+#define CACHE_BLOCK_SIZE 65536U
 
 typedef enum {
     E_LOADING,

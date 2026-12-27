@@ -74,6 +74,38 @@ static void test_rejects_unsupported_transfer_encoding(void)
     CHECK(http_parse_response(wire, strlen(wire), &r, &why) == -1);
 }
 
+static void test_upstream_preserves_nondefault_port(void)
+{
+    request_t r;
+    memset(&r, 0, sizeof(r));
+    strcpy(r.method, "GET");
+    r.host = "example.test";
+    strcpy(r.port, "8081");
+    r.path = "/resource";
+    size_t len = 0;
+    char *wire = http_build_upstream(&r, &len);
+    CHECK(wire != NULL);
+    CHECK(strstr(wire, "Host: example.test:8081\r\n") != NULL);
+    CHECK(strstr(wire, "GET /resource HTTP/1.0\r\n") != NULL);
+    free(wire);
+}
+
+static void test_upstream_omits_default_port(void)
+{
+    request_t r;
+    memset(&r, 0, sizeof(r));
+    strcpy(r.method, "GET");
+    r.host = "example.test";
+    strcpy(r.port, "80");
+    r.path = "/";
+    size_t len = 0;
+    char *wire = http_build_upstream(&r, &len);
+    CHECK(wire != NULL);
+    CHECK(strstr(wire, "Host: example.test\r\n") != NULL);
+    CHECK(strstr(wire, "Host: example.test:80\r\n") == NULL);
+    free(wire);
+}
+
 int main(void)
 {
     TEST(test_absolute_uri_and_query);
@@ -82,6 +114,8 @@ int main(void)
     TEST(test_chunked_response_header_rewrite);
     TEST(test_rejects_conflicting_content_lengths);
     TEST(test_rejects_unsupported_transfer_encoding);
+    TEST(test_upstream_preserves_nondefault_port);
+    TEST(test_upstream_omits_default_port);
     fprintf(stderr, "\n%d HTTP tests, %d failed\n", tests, failed);
     return failed ? 1 : 0;
 }

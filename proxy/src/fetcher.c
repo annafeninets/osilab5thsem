@@ -7,6 +7,9 @@
 #include <poll.h>
 #include <fcntl.h>
 
+#define ORIGIN_CONNECT_TIMEOUT_MS 5000
+#define ORIGIN_SOCKET_TIMEOUT_SEC 5
+
 typedef struct {
 	entry_t *e;
 	cache_t *cache;
@@ -18,61 +21,121 @@ typedef struct {
 
 static int connect_origin(const char *host, const char *port)
 {
-	struct addrinfo hints, *res = NULL, *ai;
-	memset(&hints, 0, sizeof(hints));
-	hints.ai_family = AF_UNSPEC;
-	hints.ai_socktype = SOCK_STREAM;
+    struct addrinfo hints, *res = NULL;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
 
-	int err = getaddrinfo(host, port, &hints, &res);
-	if (err != 0)
-		return -1;
+    int gai_err = getaddrinfo(host, port, &hints, &res);
+    if (gai_err != 0) {
+        fprintf(stderr, "getaddrinfo(%s:%s): %s\n", host, port, gai_strerror(gai_err));
+        errno = EHOSTUNREACH;
+        return -1;
+    }
 
-	int fd = -1;
-	for (ai = res; ai; ai = ai->ai_next) {
-		fd = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
-		if (fd < 0)
-			continue;
-		int flags = fcntl(fd, F_GETFL, 0);
-		if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) {
-			close(fd); fd = -1; continue;
-		}
-		int cr = connect(fd, ai->ai_addr, ai->ai_addrlen);
-		if (cr < 0 && errno == EINPROGRESS) {
-			struct pollfd pfd = { .fd = fd, .events = POLLOUT };
-			cr = poll(&pfd, 1, 5000);
-			if (cr > 0) {
-				int soerr = 0; socklen_t sl = sizeof(soerr);
-				if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &soerr, &sl) < 0 || soerr)
-					cr = -1;
-				else cr = 0;
-			} else cr = -1;
-		}
-		if (cr == 0) {
-			(void)fcntl(fd, F_SETFL, flags);
-			break;
-		}
-		close(fd);
-		fd = -1;
-	}
-	freeaddrinfo(res);
-	return fd;
+    struct timespec connect_started;
+    if (clock_gettime(CLOCK_MONOTONIC, &connect_started) != 0) {
+        int saved_errno = errno;
+        freeaddrinfo(res);
+        errno = saved_errno;
+        return -1;
+    }
+
+    int connected_fd = -1;
+    int last_error = ECONNREFUSED;
+    for (struct addrinfo *ai = res; ai; ai = ai->ai_next) {
+        struct timespec now;
+        if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
+            last_error = errno;
+            break;
+        }
+        int64_t elapsed_ms = (int64_t)(now.tv_sec - connect_started.tv_sec) * 1000 +
+            (now.tv_nsec - connect_started.tv_nsec) / 1000000;
+        if (elapsed_ms >= ORIGIN_CONNECT_TIMEOUT_MS) {
+            last_error = ETIMEDOUT;
+            break;
+        }
+
+        int candidate_fd = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+        if (candidate_fd < 0) {
+            last_error = errno;
+            continue;
+        }
+
+        int flags = fcntl(candidate_fd, F_GETFL, 0);
+        if (flags < 0 || fcntl(candidate_fd, F_SETFL, flags | O_NONBLOCK) < 0) {
+            last_error = errno;
+            goto close_candidate;
+        }
+
+        int connect_result = connect(candidate_fd, ai->ai_addr, ai->ai_addrlen);
+        if (connect_result < 0 && errno == EINPROGRESS) {
+            struct pollfd pfd = { .fd = candidate_fd, .events = POLLOUT };
+            int poll_result;
+            for (;;) {
+                struct timespec now;
+                if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
+                    last_error = errno;
+                    goto close_candidate;
+                }
+                int64_t elapsed_ms = (int64_t)(now.tv_sec - connect_started.tv_sec) * 1000 +
+                    (now.tv_nsec - connect_started.tv_nsec) / 1000000;
+                int64_t remaining_ms = ORIGIN_CONNECT_TIMEOUT_MS - elapsed_ms;
+                if (remaining_ms <= 0) {
+                    last_error = ETIMEDOUT;
+                    goto close_candidate;
+                }
+                pfd.revents = 0;
+                poll_result = poll(&pfd, 1, (int)remaining_ms);
+                if (poll_result < 0 && errno == EINTR)
+                    continue;
+                break;
+            }
+            if (poll_result == 0) {
+                last_error = ETIMEDOUT;
+                goto close_candidate;
+            }
+            if (poll_result < 0) {
+                last_error = errno;
+                goto close_candidate;
+            }
+
+            int socket_error = 0;
+            socklen_t error_len = sizeof(socket_error);
+            if (getsockopt(candidate_fd, SOL_SOCKET, SO_ERROR,
+                           &socket_error, &error_len) < 0) {
+                last_error = errno;
+                goto close_candidate;
+            }
+            if (socket_error != 0) {
+                last_error = socket_error;
+                goto close_candidate;
+            }
+            connect_result = 0;
+        }
+        if (connect_result < 0) {
+            last_error = errno;
+            goto close_candidate;
+        }
+
+        if (fcntl(candidate_fd, F_SETFL, flags) < 0) {
+            last_error = errno;
+            goto close_candidate;
+        }
+
+        connected_fd = candidate_fd;
+        break;
+
+close_candidate:
+        (void)close(candidate_fd);
+    }
+
+    freeaddrinfo(res);
+    if (connected_fd < 0)
+        errno = last_error;
+    return connected_fd;
 }
 
-static int send_all(int fd, const char *buf, size_t len)
-{
-	size_t off = 0;
-	while (off < len) {
-		ssize_t n = send(fd, buf + off, len - off, MSG_NOSIGNAL);
-		if (n > 0) {
-			off += (size_t)n;
-			continue;
-		}
-		if (n < 0 && errno == EINTR)
-			continue;
-		return -1;
-	}
-	return 0;
-}
 
 typedef struct {
 	int fd;
@@ -88,7 +151,9 @@ static int upstream_fill(upstream_reader_t *r)
 		if (atomic_load(&g_stop)) return -1;
 		ssize_t n = recv(r->fd, r->data, sizeof(r->data), 0);
 		if (n > 0) { r->pos = 0; r->len = (size_t)n; return 1; }
-		if (n < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) continue;
+		if (n < 0 && errno == EINTR) continue;
+		if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+			errno = ETIMEDOUT;
 		return 0;
 	}
 }
@@ -168,13 +233,17 @@ static void *fetcher_main(void *arg)
 	estate_t final = E_FAILED;
 
 	int fd = connect_origin(fa->host, fa->port);
-	if (fd < 0)
+	if (fd < 0) {
+        fprintf(stderr, "cannot connect to origin %s:%s: %s\n",
+                fa->host, fa->port, strerror(errno));
 		goto done;
-	struct timeval tv = { .tv_sec = 5, .tv_usec = 0 };
-	(void)setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-	(void)setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    }
+	if (proxy_set_socket_timeouts(fd, ORIGIN_SOCKET_TIMEOUT_SEC, ORIGIN_SOCKET_TIMEOUT_SEC) != 0) {
+		fprintf(stderr, "cannot configure origin socket timeouts: %s\n", strerror(errno));
+		goto close_fd;
+	}
 
-	if (send_all(fd, fa->req, fa->req_len) != 0)
+	if (proxy_send_all(fd, fa->req, fa->req_len) != 0)
 		goto close_fd;
 
 	char hb[HDR_MAX];
@@ -192,7 +261,16 @@ static void *fetcher_main(void *arg)
 			hend = memmem(hb + from, hl - from, "\r\n\r\n", 4);
 			continue;
 		}
-		if (n == 0 || (n < 0 && errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK))
+		if (n == 0)
+			goto close_fd;
+		if (n < 0 && errno == EINTR)
+			continue;
+		if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+			fprintf(stderr, "origin response-header timeout: %s:%s\n", fa->host, fa->port);
+			errno = ETIMEDOUT;
+			goto close_fd;
+		}
+		if (n < 0)
 			goto close_fd;
 	}
 
@@ -275,8 +353,12 @@ static void *fetcher_main(void *arg)
 				final = (status == 200) ? E_COMPLETE : E_NON_CACHEABLE;
 			goto close_fd;
 		}
-		if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)
+		if (errno == EINTR)
 			continue;
+		if (errno == EAGAIN || errno == EWOULDBLOCK) {
+			fprintf(stderr, "origin response-body idle timeout: %s:%s\n", fa->host, fa->port);
+			errno = ETIMEDOUT;
+		}
 		final = E_FAILED;
 		goto close_fd;
 	}
@@ -296,26 +378,87 @@ int start_fetcher(cache_t *cache, entry_t *e,
                   const char *host, const char *port,
                   char *req, size_t req_len)
 {
-	fetch_arg_t *fa = xmalloc(sizeof(*fa));
-	fa->e = e;
-	fa->cache = cache;
-	fa->host = xstrdup(host);
-	strncpy(fa->port, port, sizeof(fa->port) - 1);
-	fa->port[sizeof(fa->port) - 1] = 0;
-	fa->req = req;
-	fa->req_len = req_len;
+    fetch_arg_t *fa = malloc(sizeof(*fa));
+    if (!fa) {
+        entry_finish(cache, e, E_FAILED);
+        free(req);
+        errno = ENOMEM;
+        return -1;
+    }
+    memset(fa, 0, sizeof(*fa));
+    fa->e = e;
+    fa->cache = cache;
+    fa->host = strdup(host);
+    fa->req = req;
+    fa->req_len = req_len;
 
-	thread_started();
-	pthread_t tid;
-	int rc = pthread_create(&tid, NULL, fetcher_main, fa);
-	if (rc != 0) {
-		thread_finished();
-		entry_finish(cache, e, E_FAILED);
-		free(fa->host);
-		free(fa->req);
-		free(fa);
-		return -1;
-	}
-	pthread_detach(tid);
-	return 0;
+    if (!fa->host) {
+        errno = ENOMEM;
+        goto fail_without_attr;
+    }
+    size_t port_len = strlen(port);
+    if (port_len >= sizeof(fa->port)) {
+        errno = EINVAL;
+        goto fail_without_attr;
+    }
+    memcpy(fa->port, port, port_len + 1);
+
+    pthread_attr_t attr;
+    int attr_initialized = 0;
+    int thread_counted = 0;
+    int rc = pthread_attr_init(&attr);
+    if (rc != 0) {
+        errno = rc;
+        goto fail_with_attr_state;
+    }
+    attr_initialized = 1;
+
+    rc = pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    if (rc != 0) {
+        errno = rc;
+        goto fail_with_attr_state;
+    }
+
+    thread_started();
+    thread_counted = 1;
+    pthread_t tid;
+    rc = pthread_create(&tid, &attr, fetcher_main, fa);
+    if (rc != 0) {
+        errno = rc;
+        goto fail_with_attr_state;
+    }
+
+    {
+        int destroy_rc = pthread_attr_destroy(&attr);
+        if (destroy_rc != 0)
+            fprintf(stderr, "pthread_attr_destroy(fetcher): %s\n", strerror(destroy_rc));
+    }
+    return 0;
+
+fail_with_attr_state: {
+    int saved_error = errno;
+    if (thread_counted)
+        thread_finished();
+    if (attr_initialized) {
+        int destroy_rc = pthread_attr_destroy(&attr);
+        if (destroy_rc != 0)
+            fprintf(stderr, "pthread_attr_destroy(fetcher cleanup): %s\n", strerror(destroy_rc));
+    }
+    entry_finish(cache, e, E_FAILED);
+    free(fa->host);
+    free(fa->req);
+    free(fa);
+    errno = saved_error;
+    return -1;
+}
+
+fail_without_attr: {
+    int saved_error = errno;
+    entry_finish(cache, e, E_FAILED);
+    free(fa->host);
+    free(fa->req);
+    free(fa);
+    errno = saved_error;
+    return -1;
+}
 }

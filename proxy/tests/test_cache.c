@@ -8,6 +8,24 @@
 
 atomic_int g_stop = 0;
 
+/* Link this test with --wrap=malloc to deterministically exercise block OOM. */
+extern void *__real_malloc(size_t size);
+static atomic_int fail_malloc_countdown = -1;
+
+void *__wrap_malloc(size_t size)
+{
+    int remaining = atomic_load(&fail_malloc_countdown);
+    if (remaining >= 0) {
+        if (remaining == 0) {
+            atomic_store(&fail_malloc_countdown, -1);
+            errno = ENOMEM;
+            return NULL;
+        }
+        atomic_fetch_sub(&fail_malloc_countdown, 1);
+    }
+    return __real_malloc(size);
+}
+
 static int tests_run;
 static int tests_failed;
 
@@ -194,6 +212,52 @@ static void test_streams_while_writer_is_appending(void)
     cache_destroy(c);
 }
 
+typedef struct {
+    cache_t *cache;
+    const char *key;
+    const char *payload;
+    int result;
+} append_worker_args_t;
+
+static void *append_worker(void *arg)
+{
+    append_worker_args_t *a = arg;
+    int created = 0;
+    entry_t *e = cache_acquire(a->cache, a->key, &created);
+    if (!e || !created) {
+        a->result = -1;
+        return NULL;
+    }
+    a->result = entry_append(a->cache, e, a->payload, 4);
+    entry_finish(a->cache, e, a->result == 0 ? E_COMPLETE : E_FAILED);
+    entry_release(a->cache, e);
+    return NULL;
+}
+
+static void test_multiple_space_waiters_make_progress(void)
+{
+    cache_t *c = cache_create(8);
+    CHECK(c != NULL);
+    CHECK(make_complete(c, "old-A", "aaaa") != NULL);
+    CHECK(make_complete(c, "old-B", "bbbb") != NULL);
+
+    pthread_t gc;
+    CHECK(pthread_create(&gc, NULL, gc_thread, c) == 0);
+    append_worker_args_t a = { .cache = c, .key = "new-C", .payload = "cccc", .result = -99 };
+    append_worker_args_t b = { .cache = c, .key = "new-D", .payload = "dddd", .result = -99 };
+    pthread_t ta, tb;
+    CHECK(pthread_create(&ta, NULL, append_worker, &a) == 0);
+    CHECK(pthread_create(&tb, NULL, append_worker, &b) == 0);
+    CHECK(pthread_join(ta, NULL) == 0);
+    CHECK(pthread_join(tb, NULL) == 0);
+    CHECK(a.result == 0);
+    CHECK(b.result == 0);
+
+    cache_shutdown(c);
+    CHECK(pthread_join(gc, NULL) == 0);
+    cache_destroy(c);
+}
+
 static void test_active_reader_is_not_evicted(void)
 {
     cache_t *c = cache_create(4);
@@ -226,6 +290,38 @@ static void test_active_reader_is_not_evicted(void)
     cache_shutdown(c);
     CHECK(pthread_join(gc, NULL) == 0);
     cache_destroy(c);
+}
+
+static void test_block_allocation_failure_rolls_back_reserved_bytes(void)
+{
+    const size_t payload_size = CACHE_BLOCK_SIZE + 1024U;
+    cache_t *c = cache_create(payload_size);
+    CHECK(c != NULL);
+    char *payload = malloc(payload_size);
+    CHECK(payload != NULL);
+    memset(payload, 'x', payload_size);
+
+    int created = 0;
+    entry_t *e = cache_acquire(c, "oom", &created);
+    CHECK(e != NULL && created == 1);
+
+    /* First block allocation succeeds; the second is forced to fail. */
+    atomic_store(&fail_malloc_countdown, 1);
+    errno = 0;
+    CHECK(entry_append(c, e, payload, payload_size) == -1);
+    CHECK(errno == ENOMEM);
+    entry_finish(c, e, E_FAILED);
+    entry_release(c, e);
+
+    /* The failed call must not leave its unused reservation charged. */
+    entry_t *retry = cache_acquire(c, "retry-after-oom", &created);
+    CHECK(retry != NULL && created == 1);
+    CHECK(entry_append(c, retry, payload, payload_size) == 0);
+    entry_finish(c, retry, E_COMPLETE);
+    entry_release(c, retry);
+
+    cache_destroy(c);
+    free(payload);
 }
 
 static void test_failed_entry_is_not_reused(void)
@@ -277,7 +373,9 @@ int main(void)
     TEST(test_lru_evicts_oldest_idle_completed_entry);
     TEST(test_streams_while_writer_is_appending);
     TEST(test_active_reader_is_not_evicted);
+    TEST(test_multiple_space_waiters_make_progress);
     TEST(test_failed_entry_is_not_reused);
+    TEST(test_block_allocation_failure_rolls_back_reserved_bytes);
     TEST(test_shutdown_wakes_stream_waiter);
     fprintf(stderr, "\n%d tests, %d failed\n", tests_run, tests_failed);
     return tests_failed ? 1 : 0;
