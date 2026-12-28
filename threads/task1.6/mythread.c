@@ -12,11 +12,53 @@
 #include <sys/syscall.h>
 #include <stdint.h>
 #include <limits.h>
+#include <time.h>
 
 #define STACK_SIZE (4096 * 2 * 1024)
 #define PAGE 4096
 
-static __thread mythread_t self_thread = NULL;
+#define MAX_THREADS 512
+
+static mythread_t thr_map[MAX_THREADS];
+static int thr_tids[MAX_THREADS];
+static volatile int map_lock = 0;
+
+static void map_acquire(void) {
+    while (__sync_lock_test_and_set(&map_lock, 1));
+}
+static void map_release(void) {
+    __sync_lock_release(&map_lock);
+}
+
+static pid_t get_tid(void) {
+    return (pid_t)syscall(SYS_gettid);
+}
+
+static void register_thread(mythread_t t) {
+    pid_t tid = get_tid();
+    map_acquire();
+    for (int i = 0; i < MAX_THREADS; i++) {
+        if (thr_tids[i] == 0) {
+            thr_tids[i] = (int)tid;
+            thr_map[i] = t;
+            t->task_id = (int)tid;
+            break;
+        }
+    }
+    map_release();
+}
+
+static void unregister_thread(mythread_t t) {
+    map_acquire();
+    for (int i = 0; i < MAX_THREADS; i++) {
+        if (thr_map[i] == t) {
+            thr_map[i] = NULL;
+            thr_tids[i] = 0;
+            break;
+        }
+    }
+    map_release();
+}
 
 static volatile int reaper_lock = 0;
 static void lock_acquire(volatile int* l) {
@@ -101,7 +143,7 @@ static void* create_stack(size_t* out_size) {
 static int start_routine_wrapper(void* args) {
     mythread_t thread = (mythread_t) args;
 
-    self_thread = thread;
+    register_thread(thread);
 
     thread->env_ready = 1;
     if (setjmp(thread->env) == 0) {
@@ -112,6 +154,8 @@ static int start_routine_wrapper(void* args) {
 
     thread->finished = 1;
     futex_wake(&thread->finished);
+
+    unregister_thread(thread);
 
     if (thread->detached) {
         enqueue_for_reaper(thread);
@@ -177,6 +221,10 @@ int mythread_join(mythread_t thread, void** retval) {
         fprintf(stderr, "Thread already joined\n");
         return -2;
     }
+    if (thread->task_id != 0 && thread->task_id == (int)get_tid()) {
+        fprintf(stderr, "Cannot join self\n");
+        return -2;
+    }
     thread->joined = 1;
 
     while (!thread->finished) {
@@ -211,7 +259,7 @@ int mythread_cancel(mythread_t thread) {
 }
 
 void mythread_testcancel(void) {
-    mythread_t thread = self_thread;
+    mythread_t thread = mythread_self();
     if (!thread) return;
     if (!thread->cancelled) return;
     if (!thread->env_ready) return;
@@ -219,11 +267,21 @@ void mythread_testcancel(void) {
 }
 
 mythread_t mythread_self(void) {
-    return self_thread;
+    pid_t tid = get_tid();
+    mythread_t res = NULL;
+    map_acquire();
+    for (int i = 0; i < MAX_THREADS; i++) {
+        if (thr_tids[i] == (int)tid) {
+            res = thr_map[i];
+            break;
+        }
+    }
+    map_release();
+    return res;
 }
 
 void mythread_exit(void* retval) {
-    mythread_t thread = self_thread;
+    mythread_t thread = mythread_self();
     if (!thread) {
         _exit(0);
     }

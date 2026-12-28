@@ -12,7 +12,9 @@ void* test_detach(void* arg) {
 
 int main() {
     mythread_t tid_detached;
+    for(int i=0;i<100;i++) {
     mythread_create(&tid_detached, test_detach, NULL);
+    }
     sleep(10);
     return 0;
 }
