@@ -1,12 +1,10 @@
-#ifndef OS_MY_SPINLOCK_H
-#define OS_MY_SPINLOCK_H
+#pragma once
 
-#include <stdatomic.h>
+int cas(int *addr, int expected, int desired);
 
-typedef atomic_int my_spinlock_t;
+typedef struct { int state; } my_spinlock_t;
 
 void my_spinlock_init(my_spinlock_t *s);
+void my_spinlock_destroy(my_spinlock_t *s);
 void my_spinlock_lock(my_spinlock_t *s);
 void my_spinlock_unlock(my_spinlock_t *s);
-
-#endif

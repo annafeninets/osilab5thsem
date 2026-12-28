@@ -86,7 +86,7 @@ int main() {
 	printf("main [%d %d %d]\n", getpid(), getppid(), gettid());
 
 	q = queue_init(100000);
-    my_mutex_init(&lock, MY_MUTEX_NORMAL);
+    my_mutex_init(&lock);
 
 	err = pthread_create(&tid_reader, NULL, reader, q);
 	if (err) {
