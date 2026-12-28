@@ -69,7 +69,7 @@ static void lock_release(volatile int* l) {
 }
 
 static mythread_t reaper_head = NULL;
-static int       reaper_started = 0;
+static int reaper_started = 0;
 
 static int futex_wait(volatile int* addr, int val) {
     return syscall(SYS_futex, addr, FUTEX_WAIT, val, NULL, NULL, 0);
