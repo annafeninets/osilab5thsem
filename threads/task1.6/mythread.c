@@ -34,18 +34,21 @@ static pid_t get_tid(void) {
     return (pid_t)syscall(SYS_gettid);
 }
 
-static void register_thread(mythread_t t) {
+static int register_thread(mythread_t t) {
     pid_t tid = get_tid();
+    int ok = 0;
     map_acquire();
     for (int i = 0; i < MAX_THREADS; i++) {
         if (thr_tids[i] == 0) {
             thr_tids[i] = (int)tid;
             thr_map[i] = t;
             t->task_id = (int)tid;
+            ok = 1;
             break;
         }
     }
     map_release();
+    return ok;
 }
 
 static void unregister_thread(mythread_t t) {
@@ -122,6 +125,11 @@ static void ensure_reaper(void) {
 
 static void enqueue_for_reaper(mythread_t t) {
     lock_acquire(&reaper_lock);
+    if (t->reaper_queued) {
+        lock_release(&reaper_lock);
+        return;
+    }
+    t->reaper_queued = 1;
     t->next = reaper_head;
     reaper_head = t;
     lock_release(&reaper_lock);
@@ -143,7 +151,14 @@ static void* create_stack(size_t* out_size) {
 static int start_routine_wrapper(void* args) {
     mythread_t thread = (mythread_t) args;
 
-    register_thread(thread);
+    if (!register_thread(thread)) {
+        fprintf(stderr, "register_thread: MAX_THREADS (%d) exceeded\n", MAX_THREADS);
+        thread->finished = 1;
+        futex_wake(&thread->finished);
+        if (thread->detached)
+            enqueue_for_reaper(thread);
+        return 0;
+    }
 
     thread->env_ready = 1;
     if (setjmp(thread->env) == 0) {

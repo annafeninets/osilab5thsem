@@ -26,6 +26,8 @@ typedef struct mythread {
     jmp_buf env;
     volatile int env_ready;
 
+    int reaper_queued;
+
     struct mythread* next;
 } mythread_struct;
 
